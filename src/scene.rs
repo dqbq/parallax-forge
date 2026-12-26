@@ -464,7 +464,6 @@ impl Scene {
             by_id,
         })
     }
-
 }
 
 pub struct SceneEvaluator<'a> {
