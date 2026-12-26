@@ -465,15 +465,6 @@ impl Scene {
         })
     }
 
-    /// Convenience evaluation for callers rendering only a single frame. Long render jobs
-    /// should call `compile()` once and reuse the evaluator across all frames.
-    pub fn evaluate(
-        &self,
-        frame: u64,
-        assets: &AssetStore,
-    ) -> Result<Vec<crate::render::RenderLayer>> {
-        self.compile()?.evaluate(frame, assets)
-    }
 }
 
 pub struct SceneEvaluator<'a> {
@@ -842,7 +833,13 @@ mod tests {
                 .iter()
                 .all(|layer| layer.uv_rect == [0.0, 0.0, 1.0, 1.0])
         );
-        assert!(scene.evaluate(0, &AssetStore::default()).is_ok());
+        assert!(
+            scene
+                .compile()
+                .unwrap()
+                .evaluate(0, &AssetStore::default())
+                .is_ok()
+        );
     }
 
     #[test]
@@ -891,7 +888,7 @@ mod tests {
         let assets = AssetStore::load_for_scene(&scene_path, &scene).unwrap();
         assert_eq!(assets.texture_count(), 4);
         assert!(assets.decoded_bytes() > 0);
-        let rendered_layers = scene.evaluate(16, &assets).unwrap();
+        let rendered_layers = scene.compile().unwrap().evaluate(16, &assets).unwrap();
         let boat = rendered_layers
             .iter()
             .find(|layer| layer.id == "sailboat")
@@ -923,7 +920,11 @@ mod tests {
             r#"{"position":[0.0,0.0,0.0],"focal_length":2000.0}"#,
         );
         scene.validate().unwrap();
-        let evaluated = scene.evaluate(0, &AssetStore::default()).unwrap();
+        let evaluated = scene
+            .compile()
+            .unwrap()
+            .evaluate(0, &AssetStore::default())
+            .unwrap();
         assert_eq!(evaluated.len(), 1, "groups must not draw pixels");
         let child = &evaluated[0];
         assert_eq!(child.id, "sprite");
@@ -946,6 +947,8 @@ mod tests {
         scene.validate().unwrap();
         assert!(
             scene
+                .compile()
+                .unwrap()
                 .evaluate(0, &AssetStore::default())
                 .unwrap()
                 .is_empty()
@@ -967,7 +970,11 @@ mod tests {
         }"#,
         );
         scene.validate().unwrap();
-        let evaluated = scene.evaluate(10, &AssetStore::default()).unwrap();
+        let evaluated = scene
+            .compile()
+            .unwrap()
+            .evaluate(10, &AssetStore::default())
+            .unwrap();
         let sprite = &evaluated[0];
         assert!((sprite.center[0] - 50.0).abs() < 0.001);
         assert!((sprite.center[1] - 50.0).abs() < 0.001);
