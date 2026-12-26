@@ -63,6 +63,7 @@ jobs:
             --output out/demo \
             --backend cpu
           test -f out/demo/frame_000071.png
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           ffmpeg -y -framerate 24 -i out/demo/frame_%06d.png \
             -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
             out/demo/parallax-forge-demo.mp4
