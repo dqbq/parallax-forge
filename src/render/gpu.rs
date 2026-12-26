@@ -1,4 +1,4 @@
-use super::RenderLayer;
+use super::{RenderLayer, RenderShape};
 use anyhow::{Context, Result, anyhow, bail};
 use bytemuck::{Pod, Zeroable};
 use std::{mem::size_of, sync::mpsc, time::Duration};
@@ -9,10 +9,12 @@ use wgpu::util::DeviceExt;
 struct Vertex {
     position: [f32; 2],
     color: [f32; 4],
+    local_position: [f32; 2],
+    shape_data: [f32; 2],
 }
 
-const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 2] =
-    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4];
+const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2, 3 => Float32x2];
 
 pub struct GpuRenderer {
     device: wgpu::Device,
@@ -257,11 +259,25 @@ fn append_quad(vertices: &mut Vec<Vertex>, layer: &RenderLayer, width: u32, heig
         ];
     }
     let alpha_color = layer.color;
+    let shape_type = match layer.shape {
+        RenderShape::Rectangle => 0.0,
+        RenderShape::Ellipse => 1.0,
+        RenderShape::RoundedRectangle => 2.0,
+    };
+    let local_positions = [
+        [-1.0_f32, -1.0_f32],
+        [1.0_f32, -1.0_f32],
+        [1.0_f32, 1.0_f32],
+        [-1.0_f32, 1.0_f32],
+    ];
+    let shape_data = [shape_type, layer.corner_radius.clamp(0.0, 1.0)];
     let indices = [0_usize, 1, 2, 0, 2, 3];
     for index in indices {
         vertices.push(Vertex {
             position: corners[index],
             color: alpha_color,
+            local_position: local_positions[index],
+            shape_data,
         });
     }
 }

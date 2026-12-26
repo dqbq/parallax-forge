@@ -53,13 +53,15 @@ jobs:
           test -f out/smoke/frame_000001.png
           test -f out/smoke/render_manifest.json
           cat out/smoke/render_manifest.json
-      - name: Render demo (full first scene, CPU) and encode MP4
+      - name: Render demo (neon harbor scene, CPU) and encode MP4
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           set -euo pipefail
+          target/release/parallax-forge validate \
+            --scene examples/demo_neon_harbor.json --json
           target/release/parallax-forge render \
-            --scene examples/first_scene.json \
+            --scene examples/demo_neon_harbor.json \
             --output out/demo \
             --backend cpu
           test -f out/demo/frame_000071.png

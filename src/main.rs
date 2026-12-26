@@ -158,6 +158,23 @@ fn load_scene(path: &Path) -> Result<Scene> {
     Ok(scene)
 }
 
+fn shape_counts(scene_data: &Scene) -> serde_json::Value {
+    let mut counts = serde_json::Map::new();
+    counts.insert("rectangle".to_string(), serde_json::json!(0));
+    counts.insert("ellipse".to_string(), serde_json::json!(0));
+    counts.insert("rounded_rectangle".to_string(), serde_json::json!(0));
+    for layer in &scene_data.layers {
+        let key = match layer.shape {
+            crate::scene::LayerShape::Rectangle => "rectangle",
+            crate::scene::LayerShape::Ellipse => "ellipse",
+            crate::scene::LayerShape::RoundedRectangle => "rounded_rectangle",
+        };
+        let current = counts.get(key).and_then(|value| value.as_u64()).unwrap_or(0);
+        counts.insert(key.to_string(), serde_json::json!(current + 1));
+    }
+    serde_json::Value::Object(counts)
+}
+
 fn validate_command(path: &Path, json: bool) -> Result<()> {
     let scene = load_scene(path)?;
     if json {
@@ -171,18 +188,25 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 "frame_start": scene.render.frame_start,
                 "frame_end": scene.render.frame_end,
                 "width": scene.render.width,
-                "height": scene.render.height
+                "height": scene.render.height,
+                "shape_primitives": shape_counts(&scene)
             })
         );
     } else {
+        let shapes = shape_counts(&scene);
         println!(
-            "VALID: '{}' — {} layers, {}x{}, frames {}..{}",
+            "VALID: '{}' — {} layers, {}x{}, frames {}..{} | shapes: {}",
             scene.project.name,
             scene.layers.len(),
             scene.render.width,
             scene.render.height,
             scene.render.frame_start,
-            scene.render.frame_end
+            scene.render.frame_end,
+            shapes
+                .iter()
+                .map(|(name, count)| format!("{name}={count}"))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
     Ok(())
@@ -214,6 +238,7 @@ fn capabilities_command(json: bool) -> Result<()> {
                 "gpu_api": "wgpu",
                 "adapters": reports,
                 "cpu_fallback": true,
+                "shape_primitives": ["rectangle", "ellipse", "rounded_rectangle"],
                 "output": ["png-sequence"]
             })
         );
@@ -237,6 +262,7 @@ fn capabilities_command(json: bool) -> Result<()> {
             }
         }
         println!("CPU fallback: available");
+        println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
         println!("Current output: numbered PNG sequence");
     }
     Ok(())
@@ -290,6 +316,7 @@ fn plan_command(
         "end_frame": end,
         "frame_count": frame_count,
         "layer_count": scene.layers.len(),
+        "shape_primitives": shape_counts(&scene),
         "pixels_per_frame": pixels_per_frame,
         "rgba8_bytes_per_frame_uncompressed": rgba8_bytes_per_frame,
         "sequence_bytes_uncompressed_estimate": total_uncompressed_rgba8_bytes,

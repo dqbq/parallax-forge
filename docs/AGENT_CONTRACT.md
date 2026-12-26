@@ -1,4 +1,4 @@
-# Agent contract (v0.1)
+# Agent contract (v0.2)
 
 Parallax Forge is designed to be called by tools/agents, not operated through a desktop UI.
 
@@ -11,7 +11,8 @@ parallax-forge validate --scene path/to/scene.json --json
 ```
 
 Returns one JSON object with `valid`, `schema_version`, project name, layer count, frame range,
-and output dimensions. Invalid input exits non-zero and writes diagnostics to stderr.
+output dimensions, and counts for each supported shape primitive. Invalid input exits non-zero
+and writes diagnostics to stderr.
 
 ### Capabilities
 
@@ -19,7 +20,8 @@ and output dimensions. Invalid input exits non-zero and writes diagnostics to st
 parallax-forge capabilities --json
 ```
 
-Returns discovered wgpu adapters and identifies CPU fallback and supported output in this build.
+Returns discovered wgpu adapters and identifies CPU fallback, supported shape primitives,
+and supported output in this build.
 The reported adapter list is host-specific and must not be assumed by an agent in advance. Adapters
 reported by wgpu as `DeviceType::Cpu` are not counted as hardware GPUs for auto-selection.
 
@@ -50,14 +52,16 @@ JSON render manifest. The output directory contains numbered PNG frames and
 ## Rules for agents
 
 1. Generate a scene file with `schema_version: "1.0"`.
-2. Call `validate`, then `plan`, before `render`.
-3. Call `capabilities` before selecting a hardware-specific workflow.
-4. Use `auto` unless the task explicitly requires a backend; use `gpu` only when failure is preferable
+2. Use `rectangle`, `ellipse`, or `rounded_rectangle` for `layers[].shape`; omitted shape values
+   default to `rectangle`.
+3. Call `validate`, then `plan`, before `render`.
+4. Call `capabilities` before selecting a hardware-specific workflow.
+5. Use `auto` unless the task explicitly requires a backend; use `gpu` only when failure is preferable
 to silently switching renderers.
-5. Treat the manifest—not the requested backend—as the source of truth for what actually rendered.
-6. Preserve the original scene and assets. Write outputs to a job-specific directory.
-7. Do not invent or assume asset paths, codecs, GPU names, or render completion. Read command results.
-8. A production agent integration must constrain scene paths to approved roots and enforce frame,
+6. Treat the manifest—not the requested backend—as the source of truth for what actually rendered.
+7. Preserve the original scene and assets. Write outputs to a job-specific directory.
+8. Do not invent or assume asset paths, codecs, GPU names, or render completion. Read command results.
+9. A production agent integration must constrain scene paths to approved roots and enforce frame,
 resolution, memory, execution-time, and output-size quotas.
 
 ## Planned machine contract

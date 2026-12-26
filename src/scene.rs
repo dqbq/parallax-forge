@@ -74,6 +74,12 @@ pub struct Layer {
     pub scale: [f32; 2],
     #[serde(default)]
     pub rotation_deg: f32,
+    /// Geometry primitive. Defaults to `rectangle` for v1.0 scene compatibility.
+    #[serde(default)]
+    pub shape: LayerShape,
+    /// Corner radius as a fraction of the half-size, in the range 0..=1.
+    #[serde(default = "default_corner_radius")]
+    pub corner_radius: f32,
     /// Linear RGBA values in the range 0..=1.
     pub color: [f32; 4],
     #[serde(default = "default_opacity")]
@@ -87,11 +93,23 @@ pub struct Layer {
 fn default_scale() -> [f32; 2] {
     [1.0, 1.0]
 }
+fn default_corner_radius() -> f32 {
+    0.18
+}
 fn default_opacity() -> f32 {
     1.0
 }
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerShape {
+    #[default]
+    Rectangle,
+    Ellipse,
+    RoundedRectangle,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -184,11 +202,20 @@ impl Scene {
                     layer.id
                 );
             }
-            if !layer.rotation_deg.is_finite() || !layer.opacity.is_finite() {
-                bail!("layer '{}': rotation and opacity must be finite", layer.id);
+            if !layer.rotation_deg.is_finite()
+                || !layer.opacity.is_finite()
+                || !layer.corner_radius.is_finite()
+            {
+                bail!(
+                    "layer '{}': rotation, opacity, and corner radius must be finite",
+                    layer.id
+                );
             }
             if !(0.0..=1.0).contains(&layer.opacity) {
                 bail!("layer '{}'.opacity must be in 0..=1", layer.id);
+            }
+            if !(0.0..=1.0).contains(&layer.corner_radius) {
+                bail!("layer '{}'.corner_radius must be in 0..=1", layer.id);
             }
             ensure_unit_range(&layer.color, &format!("layer '{}'.color", layer.id))?;
             if layer.keyframes.len() > 100_000 {
@@ -277,6 +304,12 @@ impl Scene {
                 center,
                 half_size,
                 rotation_radians: rotation.to_radians(),
+                shape: match layer.shape {
+                    LayerShape::Rectangle => crate::render::RenderShape::Rectangle,
+                    LayerShape::Ellipse => crate::render::RenderShape::Ellipse,
+                    LayerShape::RoundedRectangle => crate::render::RenderShape::RoundedRectangle,
+                },
+                corner_radius: layer.corner_radius,
                 color,
             });
         }
@@ -393,6 +426,20 @@ mod tests {
             key(10, 100.0, Interpolation::Linear),
         ];
         assert_eq!(sample_scalar(&keys, 5, -1.0, |k| k.rotation_deg), 50.0);
+    }
+
+    #[test]
+    fn old_scene_layers_default_to_rectangles() {
+        let scene: Scene = serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
+        assert!(scene.layers.iter().all(|layer| layer.shape == LayerShape::Rectangle));
+    }
+
+    #[test]
+    fn demo_scene_uses_all_supported_vector_shapes() {
+        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_neon_harbor.json")).unwrap();
+        assert!(scene.validate().is_ok());
+        assert!(scene.layers.iter().any(|layer| layer.shape == LayerShape::Ellipse));
+        assert!(scene.layers.iter().any(|layer| layer.shape == LayerShape::RoundedRectangle));
     }
 
     #[test]

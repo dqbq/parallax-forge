@@ -1,5 +1,19 @@
 # Production roadmap: from renderer core to studio platform
 
+## v0.2 implementation update
+
+- Added `rectangle`, `ellipse`, and `rounded_rectangle` vector primitives to the scene schema.
+- Kept v1.0 scene compatibility: omitted `shape` fields deserialize as `rectangle`.
+- Implemented matching shape coverage in the wgpu fragment shader and CPU renderer.
+- Added 32x32 spatial bins to reduce redundant per-pixel layer tests in CPU fallback.
+- Added shape counts to agent-facing validation, capability, and plan reports.
+- Added a dense animated 421-layer Neon Harbor sample and reference-preview utility.
+
+The Rust executable could not be compiled in the authoring environment because Rust/Cargo and network access are unavailable. Build and GPU/CPU parity gates remain open; the included Pillow preview is illustrative only.
+
+---
+
+
 ## 0. Contract and reliability (current milestone)
 
 - [x] Headless CLI; no UI dependency.

@@ -3,9 +3,10 @@
 A headless, agent-first 2.5D animation and rendering engine starter written in Rust.
 There is no editor, window, GUI, or display-server requirement.
 
-> **Status:** first vertical slice / engineering foundation, not yet a finished studio renderer.
-> It can validate JSON scene files and render animated, perspective-scaled, rotated solid layers
-> to a PNG sequence using a wgpu GPU backend or a deterministic Rayon CPU fallback.
+> **Status:** v0.2 engineering increment, not yet a finished studio renderer.
+> It can validate JSON scene files and render animated, perspective-scaled, rotated rectangle,
+> ellipse, and rounded-rectangle layers to a PNG sequence using a wgpu GPU backend or a tiled,
+> Rayon-parallel CPU fallback.
 
 ## Design goals
 
@@ -16,6 +17,8 @@ There is no editor, window, GUI, or display-server requirement.
 - Agent-safe contract: versioned, strict scene schema; validation before render; stable frame names;
   non-zero failure exit codes; atomic frame/manifest writes; JSON validation/capability output.
 - Deterministic timeline evaluation: rational frame rate and frame-number-based keyframes.
+- Vector primitives: rectangles, ellipses, and rounded rectangles with GPU/CPU shape coverage.
+- CPU fallback acceleration: 32x32 spatial bins reduce per-pixel layer tests in dense scenes.
 
 ## Build
 
@@ -67,10 +70,34 @@ Set `RUST_LOG=debug` for detailed logs.
 - `render.background`: linear RGBA values in `[0, 1]`; PNG RGB is converted to display-referred sRGB after compositing.
 - `camera.position`: world-space camera position.
 - `camera.focal_length`: perspective focal length; large values approach orthographic projection.
-- `layers`: ordered by Z (low Z first/farther away, high Z last/closer to camera). Each layer is currently a transformed solid rectangle.
+- `layers`: ordered by evaluated Z (low Z first/farther away, high Z last/closer to camera).
+- `layers[].shape`: `rectangle` (default), `ellipse`, or `rounded_rectangle`.
+- `layers[].corner_radius`: rounded-rectangle radius from 0 to 1, relative to the layer half-size.
 - `keyframes`: frame-numbered transform/opacity keys. Interpolation is `linear`, `smooth`, or `step`.
 
-See [`examples/first_scene.json`](examples/first_scene.json).
+See [`examples/first_scene.json`](examples/first_scene.json) for a small baseline scene and
+[`examples/demo_neon_harbor.json`](examples/demo_neon_harbor.json) for a dense animated scene
+using all three vector primitives.
+
+### Demo preview
+
+A reference preview is included in [`demo/`](demo/):
+
+- `neon_harbor_preview.gif` — short animated storyboard preview.
+- `neon_harbor_still.png` — representative frame.
+- `neon_harbor_storyboard.png` — four-frame comparison.
+
+The preview was generated with `tools/render_reference_preview.py` using Pillow so the visual
+concept can be inspected without a Rust toolchain. Regenerate it with `python -m pip install Pillow`
+then `python tools/render_reference_preview.py`. It is **not** output from the Rust executable and
+does not prove GPU/CPU output parity. Once Rust 1.87+ is installed, render the actual scene with:
+
+```bash
+cargo run --release -- render \
+  --scene examples/demo_neon_harbor.json \
+  --output ./out/neon-harbor \
+  --backend auto
+```
 
 ## Important single-binary reality
 
@@ -87,8 +114,8 @@ formats with a separately validated encoder backend. See `docs/ROADMAP.md` for t
 
 ## Current limitations
 
-This is not yet a production-ready studio renderer. It currently supports solid-color rectangles, 2.5D
-perspective scaling, Z sorting, rotation, opacity, simple keyframes, PNG8 output, and basic logs/manifests.
+This is not yet a production-ready studio renderer. It currently supports solid-color rectangles,
+ellipses, rounded rectangles, 2.5D perspective scaling, Z sorting, rotation, opacity, simple keyframes, PNG8 output, and basic logs/manifests.
 It does not yet support image/video assets, audio, masks, vector paths, 3D meshes, motion blur, depth of field,
 compositing graphs, ACES/OCIO, EXR, render farms, distributed caching, or final MP4/ProRes delivery.
 Do not use it for client finals until the roadmap gates (tests, color pipeline, encoder validation,
