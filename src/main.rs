@@ -122,6 +122,9 @@ struct RenderManifest {
     output_format: &'static str,
     texture_assets: usize,
     texture_bytes_decoded: u64,
+    masked_layers: usize,
+    clipped_layers: usize,
+    blend_modes: serde_json::Value,
 }
 
 fn main() {
@@ -196,6 +199,32 @@ fn shape_counts(scene_data: &Scene) -> serde_json::Map<String, serde_json::Value
     counts
 }
 
+fn compositing_counts(scene_data: &Scene) -> serde_json::Value {
+    let mut blend_modes = serde_json::Map::new();
+    for mode in ["normal", "add", "multiply", "screen"] {
+        blend_modes.insert(mode.to_string(), serde_json::json!(0));
+    }
+    let mut masked_layers = 0_u64;
+    let mut clipped_layers = 0_u64;
+    for layer in scene_data.layers.iter().filter(|layer| layer.kind == LayerKind::Layer) {
+        let mode = match layer.blend_mode {
+            scene::BlendMode::Normal => "normal",
+            scene::BlendMode::Add => "add",
+            scene::BlendMode::Multiply => "multiply",
+            scene::BlendMode::Screen => "screen",
+        };
+        let current = blend_modes.get(mode).and_then(|value| value.as_u64()).unwrap_or(0);
+        blend_modes.insert(mode.to_string(), serde_json::json!(current + 1));
+        if layer.mask.is_some() { masked_layers += 1; }
+        if layer.clip_rect.is_some() { clipped_layers += 1; }
+    }
+    serde_json::json!({
+        "blend_modes": blend_modes,
+        "masked_layers": masked_layers,
+        "clipped_layers": clipped_layers
+    })
+}
+
 fn validate_command(path: &Path, json: bool) -> Result<()> {
     let scene = load_scene(path)?;
     let assets = AssetStore::load_for_scene(path, &scene)?;
@@ -213,7 +242,8 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 "height": scene.render.height,
                 "shape_primitives": shape_counts(&scene),
                 "texture_assets": assets.texture_count(),
-                "texture_bytes_decoded": assets.decoded_bytes()
+                "texture_bytes_decoded": assets.decoded_bytes(),
+                "compositing": compositing_counts(&scene)
             })
         );
     } else {
@@ -233,10 +263,11 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 .join(", ")
         );
         println!(
-            "Textures: {} PNG asset(s), {} decoded bytes",
+            "Textures/masks: {} PNG asset(s), {} decoded bytes",
             assets.texture_count(),
             assets.decoded_bytes()
         );
+        println!("Compositing: {}", compositing_counts(&scene));
     }
     Ok(())
 }
@@ -269,6 +300,9 @@ fn inspect_command(path: &Path, frame_override: Option<u64>, json: bool) -> Resu
             "child_count": child_counts.get(layer.id.as_str()).copied().unwrap_or(0),
             "visible": layer.visible,
             "texture": layer.texture,
+            "mask": layer.mask.as_ref().map(|mask| serde_json::json!({"texture": mask.texture, "channel": format!("{:?}", mask.channel).to_lowercase(), "invert": mask.invert})),
+            "blend_mode": format!("{:?}", layer.blend_mode).to_lowercase(),
+            "clip_rect": layer.clip_rect,
             "keyframe_count": layer.keyframes.len()
         })
     }).collect();
@@ -367,6 +401,11 @@ fn capabilities_command(json: bool) -> Result<()> {
                 "camera_animation": ["position", "rotation_deg", "focal_length"],
                 "shape_primitives": ["rectangle", "ellipse", "rounded_rectangle"],
                 "texture_formats": ["png-rgba8", "png-rgb8", "png-grayscale"],
+                "compositing": {
+                    "blend_modes": ["normal", "add", "multiply", "screen"],
+                    "mask_channels": ["alpha", "luma", "red"],
+                    "local_clip_rect": true
+                },
                 "output": ["png-sequence"]
             })
         );
@@ -394,6 +433,7 @@ fn capabilities_command(json: bool) -> Result<()> {
         println!("Camera animation: position, rotation, focal length");
         println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
         println!("Image assets: PNG textures, bilinear filtering, sprite-sheet UV crops");
+        println!("Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping");
         println!("Current output: numbered PNG sequence");
     }
     Ok(())
@@ -451,6 +491,7 @@ fn plan_command(
         "shape_primitives": shape_counts(&scene),
         "texture_asset_count": assets.texture_count(),
         "texture_bytes_decoded": assets.decoded_bytes(),
+        "compositing": compositing_counts(&scene),
         "pixels_per_frame": pixels_per_frame,
         "rgba8_bytes_per_frame_uncompressed": rgba8_bytes_per_frame,
         "sequence_bytes_uncompressed_estimate": total_uncompressed_rgba8_bytes,
@@ -598,6 +639,9 @@ fn render_command(
         output_format: "png-sequence",
         texture_assets: assets.texture_count(),
         texture_bytes_decoded: assets.decoded_bytes(),
+        masked_layers: scene.layers.iter().filter(|layer| layer.mask.is_some()).count(),
+        clipped_layers: scene.layers.iter().filter(|layer| layer.clip_rect.is_some()).count(),
+        blend_modes: compositing_counts(&scene)["blend_modes"].clone(),
     };
     write_json_atomic(&output_dir.join("render_manifest.json"), &manifest)?;
     println!("{}", serde_json::to_string_pretty(&manifest)?);

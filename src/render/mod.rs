@@ -13,6 +13,21 @@ pub enum RenderShape {
     RoundedRectangle,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RenderBlendMode {
+    Normal,
+    Add,
+    Multiply,
+    Screen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderMaskChannel {
+    Alpha,
+    Luma,
+    Red,
+}
+
 #[derive(Debug, Clone)]
 pub struct RenderLayer {
     pub id: String,
@@ -25,4 +40,10 @@ pub struct RenderLayer {
     pub color: [f32; 4],
     pub uv_rect: [f32; 4],
     pub texture: Option<std::sync::Arc<TextureAsset>>,
+    pub mask: Option<std::sync::Arc<TextureAsset>>,
+    pub mask_channel: RenderMaskChannel,
+    pub mask_invert: bool,
+    /// Normalized layer-local clipping rectangle [left, top, right, bottom].
+    pub clip_rect: Option<[f32; 4]>,
+    pub blend_mode: RenderBlendMode,
 }

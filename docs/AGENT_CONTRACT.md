@@ -96,3 +96,10 @@ and hierarchy depth greater than 256 are rejected.
 The camera supports optional frame-keyed `position`, `rotation_deg` and `focal_length`. Unkeyed
 properties retain their base camera value. Camera roll is applied as an inverse world rotation before
 perspective projection.
+
+
+## v0.5 compositing contract
+
+Renderable layers may set `blend_mode` to `normal` (default), `add`, `multiply`, or `screen`. A `mask` object may reference an in-project PNG and select `alpha`, `luma`, or `red` data with optional inversion. Masks are mapped across the full layer-local bounds. A `clip_rect` can constrain drawing to a normalized local rectangle `[left, top, right, bottom]`. Group nodes are transform-only in v0.5 and reject textures, masks, clipping, or non-normal blend modes; apply compositing properties to drawable children. All mask paths use the same canonicalized scene-directory confinement and PNG decode/memory limits as regular texture paths.
+
+The mask is an external image, not a reference to another rendered layer. Agents must not describe this as a fully general track-matte graph. Arbitrary layer-to-layer mattes, nested compositor graphs, blur/bloom passes, and motion blur are not supported in this increment.

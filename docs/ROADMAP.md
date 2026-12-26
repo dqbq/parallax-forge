@@ -24,7 +24,7 @@
 - Video plates and proxies with explicit frame-rate/timecode handling.
 - 2.5D planes/sprites with anchor points, pivots, crop/trim, nine-slice, parenting, constraints,
   camera-relative parallax, depth maps, and layered camera rigs.
-- Vector paths, text/glyph shaping, SVG import, masks, alpha mattes, track mattes.
+- Vector paths, text/glyph shaping, SVG import, rendered-layer alpha mattes and track mattes.
 - [x] Parent-child scene graph transforms, non-rendering groups, inherited visibility/opacity (v0.4).
 - [ ] Nested compositions/precomps, reusable composition instances, constraints and stable edit IDs.
 - Schema migrations and generated JSON Schema for agent validation.
@@ -41,9 +41,10 @@
 
 ## 3. GPU rendering and compositing
 
+- [x] v0.5 compositing foundation: normal/add/multiply/screen blend modes, external PNG alpha/luma/red channel masks with inversion, and normalized layer-local clip rectangles.
 - GPU sprite/texture batching, bindless or descriptor indexing where supported, texture streaming.
 - [x] v0.3 baseline GPU texture cache and per-layer sampling; batching, mipmaps, streaming and LRU budgets remain planned.
-- Linear-light compositing; premultiplied-alpha policy; blend modes and transfer functions.
+- Linear-light source sampling and premultiplied-source blend equations for the v0.5 supported blend subset; full alpha-convention specification, advanced blend modes and transfer functions remain planned.
 - Render graph with explicit resource lifetimes, transient texture pooling, pass fusion, barriers.
 - Compute effects: Gaussian/bokeh blur, glow, bloom, chromatic aberration, distortion, displacement,
   color correction, gradients, noise, edge and stylization effects.
