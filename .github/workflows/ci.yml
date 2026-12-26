@@ -53,24 +53,24 @@ jobs:
           test -f out/smoke/frame_000001.png
           test -f out/smoke/render_manifest.json
           cat out/smoke/render_manifest.json
-      - name: Render demo (neon harbor scene, CPU) and encode MP4
+      - name: Render demo (texture parallax scene, CPU) and encode MP4
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           set -euo pipefail
           target/release/parallax-forge validate \
-            --scene examples/demo_neon_harbor.json --json
+            --scene examples/demo_texture_parallax.json --json
           target/release/parallax-forge render \
-            --scene examples/demo_neon_harbor.json \
+            --scene examples/demo_texture_parallax.json \
             --output out/demo \
             --backend cpu
-          test -f out/demo/frame_000071.png
+          test -f out/demo/frame_000095.png
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           ffmpeg -y -framerate 24 -i out/demo/frame_%06d.png \
             -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
             out/demo/parallax-forge-demo.mp4
           ffmpeg -y -i out/demo/frame_%06d.png \
-            -vf "select='not(mod(n\,12))',scale=320:180,tile=3x2" \
+            -vf "select='not(mod(n\,16))',scale=320:180,tile=3x2" \
             -frames:v 1 -vsync vfr out/demo/contact-sheet.png
           ls -lh out/demo/parallax-forge-demo.mp4 out/demo/contact-sheet.png
           cat out/demo/render_manifest.json
@@ -84,6 +84,6 @@ jobs:
             out/demo/parallax-forge-demo.mp4
             out/demo/contact-sheet.png
             out/demo/frame_000000.png
-            out/demo/frame_000036.png
-            out/demo/frame_000071.png
+            out/demo/frame_000048.png
+            out/demo/frame_000095.png
             out/demo/render_manifest.json

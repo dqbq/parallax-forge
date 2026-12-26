@@ -1,4 +1,5 @@
 use anyhow::{Result, bail};
+use crate::render::AssetStore;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -80,7 +81,13 @@ pub struct Layer {
     /// Corner radius as a fraction of the half-size, in the range 0..=1.
     #[serde(default = "default_corner_radius")]
     pub corner_radius: f32,
-    /// Linear RGBA values in the range 0..=1.
+    /// Optional PNG texture path, relative to the scene file.
+    #[serde(default)]
+    pub texture: Option<String>,
+    /// Normalized top-left-origin texture crop [u0, v0, u1, v1].
+    #[serde(default = "default_uv_rect")]
+    pub uv_rect: [f32; 4],
+    /// Linear RGBA tint values in the range 0..=1.
     pub color: [f32; 4],
     #[serde(default = "default_opacity")]
     pub opacity: f32,
@@ -95,6 +102,9 @@ fn default_scale() -> [f32; 2] {
 }
 fn default_corner_radius() -> f32 {
     0.18
+}
+fn default_uv_rect() -> [f32; 4] {
+    [0.0, 0.0, 1.0, 1.0]
 }
 fn default_opacity() -> f32 {
     1.0
@@ -124,6 +134,9 @@ pub struct Keyframe {
     pub rotation_deg: Option<f32>,
     #[serde(default)]
     pub opacity: Option<f32>,
+    /// Optional sprite-sheet crop, animated with the same interpolation mode as other properties.
+    #[serde(default)]
+    pub uv_rect: Option<[f32; 4]>,
     #[serde(default)]
     pub interpolation: Interpolation,
 }
@@ -193,6 +206,16 @@ impl Scene {
             ensure_finite(&layer.size, &format!("layer '{}'.size", layer.id))?;
             ensure_finite(&layer.scale, &format!("layer '{}'.scale", layer.id))?;
             ensure_finite(&layer.color, &format!("layer '{}'.color", layer.id))?;
+            ensure_finite(&layer.uv_rect, &format!("layer '{}'.uv_rect", layer.id))?;
+            if layer.uv_rect.iter().any(|v| !(0.0..=1.0).contains(v))
+                || layer.uv_rect[0] >= layer.uv_rect[2]
+                || layer.uv_rect[1] >= layer.uv_rect[3]
+            {
+                bail!("layer '{}'.uv_rect must be an increasing normalized rectangle inside 0..=1", layer.id);
+            }
+            if layer.texture.as_ref().is_some_and(|path| path.trim().is_empty()) {
+                bail!("layer '{}'.texture must be null or a non-empty relative PNG path", layer.id);
+            }
             if layer.size.iter().any(|v| *v <= 0.0) {
                 bail!("layer '{}'.size values must be greater than zero", layer.id);
             }
@@ -262,12 +285,21 @@ impl Scene {
                         );
                     }
                 }
+                if let Some(v) = key.uv_rect {
+                    ensure_finite(&v, "keyframe.uv_rect")?;
+                    if v.iter().any(|component| !(0.0..=1.0).contains(component))
+                        || v[0] >= v[2]
+                        || v[1] >= v[3]
+                    {
+                        bail!("layer '{}': keyframe uv_rect must be an increasing normalized rectangle inside 0..=1", layer.id);
+                    }
+                }
             }
         }
         Ok(())
     }
 
-    pub fn evaluate(&self, frame: u64) -> Result<Vec<crate::render::RenderLayer>> {
+    pub fn evaluate(&self, frame: u64, assets: &AssetStore) -> Result<Vec<crate::render::RenderLayer>> {
         let mut result = Vec::with_capacity(self.layers.len());
         for layer in self.layers.iter().filter(|layer| layer.visible) {
             let position = sample_vec3(&layer.keyframes, frame, layer.position, |k| k.position);
@@ -276,6 +308,11 @@ impl Scene {
                 k.rotation_deg
             });
             let opacity = sample_scalar(&layer.keyframes, frame, layer.opacity, |k| k.opacity);
+            let uv_rect = sample_vec4(&layer.keyframes, frame, layer.uv_rect, |k| k.uv_rect);
+            let texture = match layer.texture.as_deref() {
+                Some(reference) => Some(assets.texture(reference).ok_or_else(|| anyhow::anyhow!("layer '{}': texture '{}' was not loaded", layer.id, reference))?),
+                None => None,
+            };
 
             let depth = position[2] - self.camera.position[2];
             let denominator = self.camera.focal_length - depth;
@@ -311,6 +348,8 @@ impl Scene {
                 },
                 corner_radius: layer.corner_radius,
                 color,
+                uv_rect,
+                texture,
             });
         }
         result.sort_by(|a, b| a.z.total_cmp(&b.z).then_with(|| a.id.cmp(&b.id)));
@@ -385,6 +424,17 @@ fn sample_vec2(
     ]
 }
 
+fn sample_vec4(
+    keys: &[Keyframe], frame: u64, base: [f32; 4], pick: impl Fn(&Keyframe) -> Option<[f32; 4]> + Copy,
+) -> [f32; 4] {
+    [
+        sample_scalar(keys, frame, base[0], |key| pick(key).map(|v| v[0])),
+        sample_scalar(keys, frame, base[1], |key| pick(key).map(|v| v[1])),
+        sample_scalar(keys, frame, base[2], |key| pick(key).map(|v| v[2])),
+        sample_scalar(keys, frame, base[3], |key| pick(key).map(|v| v[3])),
+    ]
+}
+
 fn sample_vec3(
     keys: &[Keyframe],
     frame: u64,
@@ -409,6 +459,7 @@ mod tests {
             scale: None,
             rotation_deg: Some(value),
             opacity: None,
+            uv_rect: None,
             interpolation,
         }
     }
@@ -429,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn old_scene_layers_default_to_rectangles() {
+    fn old_scene_layers_default_to_rectangles_and_full_texture_uvs() {
         let scene: Scene =
             serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
         assert!(
@@ -437,6 +488,31 @@ mod tests {
                 .layers
                 .iter()
                 .all(|layer| layer.shape == LayerShape::Rectangle)
+        );
+        assert!(scene.layers.iter().all(|layer| layer.texture.is_none()));
+        assert!(
+            scene
+                .layers
+                .iter()
+                .all(|layer| layer.uv_rect == [0.0, 0.0, 1.0, 1.0])
+        );
+        assert!(scene.evaluate(0, &AssetStore::default()).is_ok());
+    }
+
+    #[test]
+    fn sprite_sheet_uv_keyframes_hold_discrete_cells() {
+        let mut left = key(0, 0.0, Interpolation::Step);
+        left.uv_rect = Some([0.0, 0.0, 0.25, 1.0]);
+        let mut right = key(10, 0.0, Interpolation::Step);
+        right.uv_rect = Some([0.75, 0.0, 1.0, 1.0]);
+        let keys = vec![left, right];
+        assert_eq!(
+            sample_vec4(&keys, 9, [0.0, 0.0, 1.0, 1.0], |k| k.uv_rect),
+            [0.0, 0.0, 0.25, 1.0]
+        );
+        assert_eq!(
+            sample_vec4(&keys, 10, [0.0, 0.0, 1.0, 1.0], |k| k.uv_rect),
+            [0.75, 0.0, 1.0, 1.0]
         );
     }
 
@@ -457,6 +533,21 @@ mod tests {
                 .iter()
                 .any(|layer| layer.shape == LayerShape::RoundedRectangle)
         );
+    }
+
+    #[test]
+    fn texture_demo_loads_png_assets_and_sprite_uv_keys() {
+        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_texture_parallax.json")).unwrap();
+        assert!(scene.validate().is_ok());
+        let scene_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("examples/demo_texture_parallax.json");
+        let assets = AssetStore::load_for_scene(&scene_path, &scene).unwrap();
+        assert_eq!(assets.texture_count(), 4);
+        assert!(assets.decoded_bytes() > 0);
+        let rendered_layers = scene.evaluate(16, &assets).unwrap();
+        let boat = rendered_layers.iter().find(|layer| layer.id == "sailboat").unwrap();
+        assert_eq!(boat.uv_rect, [0.5, 0.0, 0.75, 1.0]);
+        assert!(boat.texture.is_some());
     }
 
     #[test]

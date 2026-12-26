@@ -1,19 +1,5 @@
 # Production roadmap: from renderer core to studio platform
 
-## v0.2 implementation update
-
-- Added `rectangle`, `ellipse`, and `rounded_rectangle` vector primitives to the scene schema.
-- Kept v1.0 scene compatibility: omitted `shape` fields deserialize as `rectangle`.
-- Implemented matching shape coverage in the wgpu fragment shader and CPU renderer.
-- Added 32x32 spatial bins to reduce redundant per-pixel layer tests in CPU fallback.
-- Added shape counts to agent-facing validation, capability, and plan reports.
-- Added a dense animated 421-layer Neon Harbor sample and reference-preview utility.
-
-The Rust executable could not be compiled in the authoring environment because Rust/Cargo and network access are unavailable. Build and GPU/CPU parity gates remain open; the included Pillow preview is illustrative only.
-
----
-
-
 ## 0. Contract and reliability (current milestone)
 
 - [x] Headless CLI; no UI dependency.
@@ -23,6 +9,7 @@ The Rust executable could not be compiled in the authoring environment because R
 - [x] 2.5D camera perspective, Z ordering, rotation, opacity.
 - [x] wgpu off-screen GPU pass and CPU software fallback.
 - [x] PNG image sequence output, atomic frame writes, render manifest.
+- [x] PNG texture assets, CPU bilinear sampling, cached GPU texture uploads, sprite-sheet UV keyframes.
 - [ ] Compile and run CI on Linux, Windows, and macOS; add GPU/CPU render smoke tests.
 - [ ] Golden-image tests and tolerance-based GPU/CPU parity tests.
 - [ ] Crash-resume ledger, cancellation, disk-space checks, resource budgets.
@@ -31,7 +18,8 @@ The Rust executable could not be compiled in the authoring environment because R
 
 - Asset registry with stable content hashes, immutable source files, metadata, color-space tags,
   relinking rules, and dependency manifests.
-- Image assets: PNG, JPEG, TIFF, OpenEXR; texture atlases and mipmaps.
+- Image assets: JPEG, TIFF, OpenEXR, texture atlas mipmaps, video plates/proxies and image sequences.
+- [x] First PNG asset importer and animated normalized UV atlas crops (v0.3); production formats remain planned.
 - Video plates and proxies with explicit frame-rate/timecode handling.
 - 2.5D planes/sprites with anchor points, pivots, crop/trim, nine-slice, parenting, constraints,
   camera-relative parallax, depth maps, and layered camera rigs.
@@ -51,6 +39,7 @@ The Rust executable could not be compiled in the authoring environment because R
 ## 3. GPU rendering and compositing
 
 - GPU sprite/texture batching, bindless or descriptor indexing where supported, texture streaming.
+- [x] v0.3 baseline GPU texture cache and per-layer sampling; batching, mipmaps, streaming and LRU budgets remain planned.
 - Linear-light compositing; premultiplied-alpha policy; blend modes and transfer functions.
 - Render graph with explicit resource lifetimes, transient texture pooling, pass fusion, barriers.
 - Compute effects: Gaussian/bokeh blur, glow, bloom, chromatic aberration, distortion, displacement,

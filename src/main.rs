@@ -3,7 +3,7 @@ mod scene;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use render::{CpuRenderer, GpuRenderer};
+use render::{AssetStore, CpuRenderer, GpuRenderer};
 use scene::Scene;
 use serde::Serialize;
 use std::{
@@ -109,6 +109,8 @@ struct RenderManifest {
     cpu_fallback_frames: u64,
     elapsed_ms: u128,
     output_format: &'static str,
+    texture_assets: usize,
+    texture_bytes_decoded: u64,
 }
 
 fn main() {
@@ -180,6 +182,7 @@ fn shape_counts(scene_data: &Scene) -> serde_json::Map<String, serde_json::Value
 
 fn validate_command(path: &Path, json: bool) -> Result<()> {
     let scene = load_scene(path)?;
+    let assets = AssetStore::load_for_scene(path, &scene)?;
     if json {
         println!(
             "{}",
@@ -192,7 +195,9 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 "frame_end": scene.render.frame_end,
                 "width": scene.render.width,
                 "height": scene.render.height,
-                "shape_primitives": shape_counts(&scene)
+                "shape_primitives": shape_counts(&scene),
+                "texture_assets": assets.texture_count(),
+                "texture_bytes_decoded": assets.decoded_bytes()
             })
         );
     } else {
@@ -211,6 +216,7 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
+        println!("Textures: {} PNG asset(s), {} decoded bytes", assets.texture_count(), assets.decoded_bytes());
     }
     Ok(())
 }
@@ -242,6 +248,7 @@ fn capabilities_command(json: bool) -> Result<()> {
                 "adapters": reports,
                 "cpu_fallback": true,
                 "shape_primitives": ["rectangle", "ellipse", "rounded_rectangle"],
+                "texture_formats": ["png-rgba8", "png-rgb8", "png-grayscale"],
                 "output": ["png-sequence"]
             })
         );
@@ -266,6 +273,7 @@ fn capabilities_command(json: bool) -> Result<()> {
         }
         println!("CPU fallback: available");
         println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
+        println!("Image assets: PNG textures, bilinear filtering, sprite-sheet UV crops");
         println!("Current output: numbered PNG sequence");
     }
     Ok(())
@@ -279,6 +287,7 @@ fn plan_command(
     json: bool,
 ) -> Result<()> {
     let scene = load_scene(scene_path)?;
+    let assets = AssetStore::load_for_scene(scene_path, &scene)?;
     let start = start_override.unwrap_or(scene.render.frame_start);
     let end = end_override.unwrap_or(scene.render.frame_end);
     if start > end {
@@ -320,6 +329,8 @@ fn plan_command(
         "frame_count": frame_count,
         "layer_count": scene.layers.len(),
         "shape_primitives": shape_counts(&scene),
+        "texture_asset_count": assets.texture_count(),
+        "texture_bytes_decoded": assets.decoded_bytes(),
         "pixels_per_frame": pixels_per_frame,
         "rgba8_bytes_per_frame_uncompressed": rgba8_bytes_per_frame,
         "sequence_bytes_uncompressed_estimate": total_uncompressed_rgba8_bytes,
@@ -346,6 +357,7 @@ fn render_command(
     end_override: Option<u64>,
 ) -> Result<()> {
     let scene = load_scene(scene_path)?;
+    let assets = AssetStore::load_for_scene(scene_path, &scene)?;
     let start = start_override.unwrap_or(scene.render.frame_start);
     let end = end_override.unwrap_or(scene.render.frame_end);
     if start > end {
@@ -389,7 +401,7 @@ fn render_command(
     let mut completed = 0_u64;
 
     for frame_number in start..=end {
-        let evaluated = scene.evaluate(frame_number)?;
+        let evaluated = scene.evaluate(frame_number, &assets)?;
         let background = scene.render.background;
         let gpu_result = if let Some(renderer) = gpu.as_mut() {
             Some(renderer.render(
@@ -463,6 +475,8 @@ fn render_command(
         cpu_fallback_frames,
         elapsed_ms: started.elapsed().as_millis(),
         output_format: "png-sequence",
+        texture_assets: assets.texture_count(),
+        texture_bytes_decoded: assets.decoded_bytes(),
     };
     write_json_atomic(&output_dir.join("render_manifest.json"), &manifest)?;
     println!("{}", serde_json::to_string_pretty(&manifest)?);

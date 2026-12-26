@@ -1,0 +1,403 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "name": "Parallax Forge \u2014 Texture Harbor v0.3"
+  },
+  "render": {
+    "width": 1280,
+    "height": 720,
+    "fps": {
+      "numerator": 24,
+      "denominator": 1
+    },
+    "frame_start": 0,
+    "frame_end": 95,
+    "background": [
+      0.012,
+      0.025,
+      0.065,
+      1.0
+    ]
+  },
+  "camera": {
+    "position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "focal_length": 1900.0
+  },
+  "layers": [
+    {
+      "id": "moon-aura",
+      "name": "Moon glow texture",
+      "position": [
+        430.0,
+        -205.0,
+        -720.0
+      ],
+      "size": [
+        250.0,
+        250.0
+      ],
+      "shape": "ellipse",
+      "texture": "assets/moon_glow.png",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        0.75
+      ],
+      "opacity": 0.9,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            470.0,
+            -205.0,
+            -720.0
+          ],
+          "scale": [
+            0.92,
+            0.92
+          ],
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 95,
+          "position": [
+            390.0,
+            -205.0,
+            -720.0
+          ],
+          "scale": [
+            1.08,
+            1.08
+          ],
+          "interpolation": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "city-plate",
+      "name": "Textured harbor skyline",
+      "position": [
+        0.0,
+        58.0,
+        -470.0
+      ],
+      "size": [
+        1770.0,
+        600.0
+      ],
+      "texture": "assets/harbor_city.png",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            -20.0,
+            58.0,
+            -470.0
+          ],
+          "interpolation": "linear"
+        },
+        {
+          "frame": 95,
+          "position": [
+            20.0,
+            58.0,
+            -470.0
+          ],
+          "interpolation": "linear"
+        }
+      ]
+    },
+    {
+      "id": "water-plate",
+      "name": "Textured water and ripples",
+      "position": [
+        0.0,
+        284.0,
+        -135.0
+      ],
+      "size": [
+        1900.0,
+        430.0
+      ],
+      "texture": "assets/water_waves.png",
+      "color": [
+        0.9,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "opacity": 0.98,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            -32.0,
+            284.0,
+            -135.0
+          ],
+          "scale": [
+            1.02,
+            1.0
+          ],
+          "interpolation": "linear"
+        },
+        {
+          "frame": 95,
+          "position": [
+            32.0,
+            284.0,
+            -135.0
+          ],
+          "scale": [
+            1.02,
+            1.0
+          ],
+          "interpolation": "linear"
+        }
+      ]
+    },
+    {
+      "id": "boat-shadow",
+      "name": "Boat reflection",
+      "position": [
+        0.0,
+        330.0,
+        -20.0
+      ],
+      "size": [
+        250.0,
+        20.0
+      ],
+      "shape": "ellipse",
+      "color": [
+        0.06,
+        0.28,
+        0.36,
+        0.5
+      ],
+      "opacity": 0.75,
+      "keyframes": [
+        {
+          "frame": 0,
+          "scale": [
+            0.85,
+            1.0
+          ],
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 95,
+          "scale": [
+            1.15,
+            1.0
+          ],
+          "interpolation": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "sailboat",
+      "name": "Animated four-frame sailboat sprite",
+      "position": [
+        -390.0,
+        155.0,
+        80.0
+      ],
+      "size": [
+        320.0,
+        180.0
+      ],
+      "texture": "assets/sailboat_atlas.png",
+      "uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            -390.0,
+            155.0,
+            80.0
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.25,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 8,
+          "uv_rect": [
+            0.25,
+            0.0,
+            0.5,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 16,
+          "uv_rect": [
+            0.5,
+            0.0,
+            0.75,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 24,
+          "uv_rect": [
+            0.75,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 32,
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.25,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 40,
+          "uv_rect": [
+            0.25,
+            0.0,
+            0.5,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 48,
+          "uv_rect": [
+            0.5,
+            0.0,
+            0.75,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 56,
+          "uv_rect": [
+            0.75,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 64,
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.25,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 72,
+          "uv_rect": [
+            0.25,
+            0.0,
+            0.5,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 80,
+          "uv_rect": [
+            0.5,
+            0.0,
+            0.75,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 88,
+          "uv_rect": [
+            0.75,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 95,
+          "position": [
+            390.0,
+            145.0,
+            80.0
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.25,
+            1.0
+          ],
+          "interpolation": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "foreground-lights",
+      "name": "Foreground harbor lights",
+      "position": [
+        0.0,
+        385.0,
+        155.0
+      ],
+      "size": [
+        1650.0,
+        110.0
+      ],
+      "shape": "rounded_rectangle",
+      "corner_radius": 0.7,
+      "color": [
+        0.012,
+        0.035,
+        0.065,
+        0.94
+      ],
+      "opacity": 0.96,
+      "keyframes": []
+    }
+  ]
+}

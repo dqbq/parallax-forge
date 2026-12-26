@@ -1,8 +1,12 @@
+@group(0) @binding(0) var scene_texture: texture_2d<f32>;
+@group(0) @binding(1) var scene_sampler: sampler;
+
 struct VertexInput {
     @location(0) position: vec2<f32>,
     @location(1) color: vec4<f32>,
     @location(2) local_position: vec2<f32>,
     @location(3) shape_data: vec2<f32>,
+    @location(4) uv: vec2<f32>,
 };
 
 struct VertexOutput {
@@ -10,6 +14,7 @@ struct VertexOutput {
     @location(0) color: vec4<f32>,
     @location(1) local_position: vec2<f32>,
     @location(2) shape_data: vec2<f32>,
+    @location(3) uv: vec2<f32>,
 };
 
 @vertex
@@ -19,6 +24,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.color = input.color;
     output.local_position = input.local_position;
     output.shape_data = input.shape_data;
+    output.uv = input.uv;
     return output;
 }
 
@@ -39,5 +45,6 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             discard;
         }
     }
-    return input.color;
+    let texel = textureSample(scene_texture, scene_sampler, input.uv);
+    return input.color * texel;
 }

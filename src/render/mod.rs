@@ -1,6 +1,8 @@
+mod assets;
 mod cpu;
 mod gpu;
 
+pub use assets::{AssetStore, TextureAsset};
 pub use cpu::CpuRenderer;
 pub use gpu::GpuRenderer;
 
@@ -21,4 +23,6 @@ pub struct RenderLayer {
     pub shape: RenderShape,
     pub corner_radius: f32,
     pub color: [f32; 4],
+    pub uv_rect: [f32; 4],
+    pub texture: Option<std::sync::Arc<TextureAsset>>,
 }

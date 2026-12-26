@@ -93,11 +93,27 @@ impl CpuRenderer {
                         let unit_x = local_x * item.inverse_half_size[0];
                         let unit_y = local_y * item.inverse_half_size[1];
                         if inside_shape(layer.shape, layer.corner_radius, unit_x, unit_y) {
-                            let alpha = layer.color[3].clamp(0.0, 1.0);
+                            let safe_uv_rect = layer.texture.as_ref()
+                                .map(|texture| texture.texel_safe_uv_rect(layer.uv_rect))
+                                .unwrap_or([0.5, 0.5, 0.5, 0.5]);
+                            let uv = [
+                                safe_uv_rect[0] + (unit_x * 0.5 + 0.5) * (safe_uv_rect[2] - safe_uv_rect[0]),
+                                safe_uv_rect[1] + (unit_y * 0.5 + 0.5) * (safe_uv_rect[3] - safe_uv_rect[1]),
+                            ];
+                            let texel = layer.texture.as_ref()
+                                .map(|texture| texture.sample_linear(uv[0], uv[1]))
+                                .unwrap_or([1.0, 1.0, 1.0, 1.0]);
+                            let source = [
+                                layer.color[0] * texel[0],
+                                layer.color[1] * texel[1],
+                                layer.color[2] * texel[2],
+                                (layer.color[3] * texel[3]).clamp(0.0, 1.0),
+                            ];
+                            let alpha = source[3];
                             let inverse_alpha = 1.0 - alpha;
-                            dst[0] = layer.color[0] * alpha + dst[0] * inverse_alpha;
-                            dst[1] = layer.color[1] * alpha + dst[1] * inverse_alpha;
-                            dst[2] = layer.color[2] * alpha + dst[2] * inverse_alpha;
+                            dst[0] = source[0] * alpha + dst[0] * inverse_alpha;
+                            dst[1] = source[1] * alpha + dst[1] * inverse_alpha;
+                            dst[2] = source[2] * alpha + dst[2] * inverse_alpha;
                             dst[3] = alpha + dst[3] * inverse_alpha;
                         }
                     }
@@ -177,6 +193,8 @@ mod tests {
             shape: RenderShape::Ellipse,
             corner_radius: 0.18,
             color: [1.0, 0.0, 0.0, 1.0],
+            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            texture: None,
         };
         let pixels = CpuRenderer.render(16, 16, [0.0, 0.0, 0.0, 1.0], &[layer]);
         let center = (8 * 16 + 8) * 4;
@@ -184,4 +202,28 @@ mod tests {
         assert!(pixels[center] > 240);
         assert_eq!(&pixels[corner..corner + 3], &[0, 0, 0]);
     }
+    #[test]
+    fn cpu_renderer_samples_texture_in_linear_light() {
+        let texture = std::sync::Arc::new(super::super::TextureAsset {
+            key: "test-green".into(),
+            width: 1,
+            height: 1,
+            rgba: vec![0, 255, 0, 255],
+        });
+        let layer = RenderLayer {
+            id: "textured-quad".into(),
+            z: 0.0,
+            center: [0.5, 0.5],
+            half_size: [1.0, 1.0],
+            rotation_radians: 0.0,
+            shape: RenderShape::Rectangle,
+            corner_radius: 0.18,
+            color: [1.0, 1.0, 1.0, 1.0],
+            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            texture: Some(texture),
+        };
+        let pixels = CpuRenderer.render(1, 1, [0.0, 0.0, 0.0, 1.0], &[layer]);
+        assert_eq!(&pixels[0..4], &[0, 255, 0, 255]);
+    }
+
 }

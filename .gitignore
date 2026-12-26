@@ -1,3 +1,7 @@
 /target
 /out
 *.partial
+
+# Python preview tool cache
+__pycache__/
+*.pyc
