@@ -36,10 +36,16 @@ impl CpuRenderer {
             let (sin, cos) = layer.rotation_radians.sin_cos();
             let extent_x = cos.abs() * layer.half_size[0] + sin.abs() * layer.half_size[1];
             let extent_y = sin.abs() * layer.half_size[0] + cos.abs() * layer.half_size[1];
-            let left = (layer.center[0] - extent_x).floor().clamp(0.0, width as f32) as u32;
-            let top = (layer.center[1] - extent_y).floor().clamp(0.0, height as f32) as u32;
+            let left = (layer.center[0] - extent_x)
+                .floor()
+                .clamp(0.0, width as f32) as u32;
+            let top = (layer.center[1] - extent_y)
+                .floor()
+                .clamp(0.0, height as f32) as u32;
             let right = (layer.center[0] + extent_x).ceil().clamp(0.0, width as f32) as u32;
-            let bottom = (layer.center[1] + extent_y).ceil().clamp(0.0, height as f32) as u32;
+            let bottom = (layer.center[1] + extent_y)
+                .ceil()
+                .clamp(0.0, height as f32) as u32;
             if right <= left || bottom <= top {
                 continue;
             }
@@ -64,42 +70,45 @@ impl CpuRenderer {
         }
 
         let row_bytes = width as usize * 4;
-        pixels.par_chunks_mut(row_bytes).enumerate().for_each(|(y, row)| {
-            let tile_y = y / TILE_SIZE as usize;
-            let py = y as f32 + 0.5;
-            for (x, rgba) in row.chunks_exact_mut(4).enumerate() {
-                let tile_x = x / TILE_SIZE as usize;
-                let candidate_layers = &tile_bins[tile_y * tile_columns + tile_x];
-                let px = x as f32 + 0.5;
-                let mut dst = background;
+        pixels
+            .par_chunks_mut(row_bytes)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let tile_y = y / TILE_SIZE as usize;
+                let py = y as f32 + 0.5;
+                for (x, rgba) in row.chunks_exact_mut(4).enumerate() {
+                    let tile_x = x / TILE_SIZE as usize;
+                    let candidate_layers = &tile_bins[tile_y * tile_columns + tile_x];
+                    let px = x as f32 + 0.5;
+                    let mut dst = background;
 
-                for &prepared_index in candidate_layers {
-                    let item = &prepared[prepared_index];
-                    let layer = item.source;
-                    let dx = px - layer.center[0];
-                    let dy = py - layer.center[1];
-                    // Inverse-rotate the sample point into the layer's local rectangle.
-                    let local_x = dx * item.cos + dy * item.sin;
-                    let local_y = -dx * item.sin + dy * item.cos;
-                    let unit_x = local_x * item.inverse_half_size[0];
-                    let unit_y = local_y * item.inverse_half_size[1];
-                    if inside_shape(layer.shape, layer.corner_radius, unit_x, unit_y) {
-                        let alpha = layer.color[3].clamp(0.0, 1.0);
-                        let inverse_alpha = 1.0 - alpha;
-                        dst[0] = layer.color[0] * alpha + dst[0] * inverse_alpha;
-                        dst[1] = layer.color[1] * alpha + dst[1] * inverse_alpha;
-                        dst[2] = layer.color[2] * alpha + dst[2] * inverse_alpha;
-                        dst[3] = alpha + dst[3] * inverse_alpha;
+                    for &prepared_index in candidate_layers {
+                        let item = &prepared[prepared_index];
+                        let layer = item.source;
+                        let dx = px - layer.center[0];
+                        let dy = py - layer.center[1];
+                        // Inverse-rotate the sample point into the layer's local rectangle.
+                        let local_x = dx * item.cos + dy * item.sin;
+                        let local_y = -dx * item.sin + dy * item.cos;
+                        let unit_x = local_x * item.inverse_half_size[0];
+                        let unit_y = local_y * item.inverse_half_size[1];
+                        if inside_shape(layer.shape, layer.corner_radius, unit_x, unit_y) {
+                            let alpha = layer.color[3].clamp(0.0, 1.0);
+                            let inverse_alpha = 1.0 - alpha;
+                            dst[0] = layer.color[0] * alpha + dst[0] * inverse_alpha;
+                            dst[1] = layer.color[1] * alpha + dst[1] * inverse_alpha;
+                            dst[2] = layer.color[2] * alpha + dst[2] * inverse_alpha;
+                            dst[3] = alpha + dst[3] * inverse_alpha;
+                        }
                     }
-                }
 
-                // Scene compositing is performed in linear light; PNG output is display-referred sRGB.
-                rgba[0] = to_u8(linear_to_srgb(dst[0]));
-                rgba[1] = to_u8(linear_to_srgb(dst[1]));
-                rgba[2] = to_u8(linear_to_srgb(dst[2]));
-                rgba[3] = to_u8(dst[3]);
-            }
-        });
+                    // Scene compositing is performed in linear light; PNG output is display-referred sRGB.
+                    rgba[0] = to_u8(linear_to_srgb(dst[0]));
+                    rgba[1] = to_u8(linear_to_srgb(dst[1]));
+                    rgba[2] = to_u8(linear_to_srgb(dst[2]));
+                    rgba[3] = to_u8(dst[3]);
+                }
+            });
         pixels
     }
 }
@@ -148,7 +157,12 @@ mod tests {
     #[test]
     fn rounded_rectangle_rounds_only_the_corners() {
         assert!(inside_shape(RenderShape::RoundedRectangle, 0.2, 0.0, 0.0));
-        assert!(!inside_shape(RenderShape::RoundedRectangle, 0.2, 0.99, 0.99));
+        assert!(!inside_shape(
+            RenderShape::RoundedRectangle,
+            0.2,
+            0.99,
+            0.99
+        ));
         assert!(inside_shape(RenderShape::RoundedRectangle, 0.2, 0.8, 0.8));
     }
 

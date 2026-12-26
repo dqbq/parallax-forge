@@ -430,16 +430,33 @@ mod tests {
 
     #[test]
     fn old_scene_layers_default_to_rectangles() {
-        let scene: Scene = serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
-        assert!(scene.layers.iter().all(|layer| layer.shape == LayerShape::Rectangle));
+        let scene: Scene =
+            serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
+        assert!(
+            scene
+                .layers
+                .iter()
+                .all(|layer| layer.shape == LayerShape::Rectangle)
+        );
     }
 
     #[test]
     fn demo_scene_uses_all_supported_vector_shapes() {
-        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_neon_harbor.json")).unwrap();
+        let scene: Scene =
+            serde_json::from_str(include_str!("../examples/demo_neon_harbor.json")).unwrap();
         assert!(scene.validate().is_ok());
-        assert!(scene.layers.iter().any(|layer| layer.shape == LayerShape::Ellipse));
-        assert!(scene.layers.iter().any(|layer| layer.shape == LayerShape::RoundedRectangle));
+        assert!(
+            scene
+                .layers
+                .iter()
+                .any(|layer| layer.shape == LayerShape::Ellipse)
+        );
+        assert!(
+            scene
+                .layers
+                .iter()
+                .any(|layer| layer.shape == LayerShape::RoundedRectangle)
+        );
     }
 
     #[test]

@@ -158,7 +158,7 @@ fn load_scene(path: &Path) -> Result<Scene> {
     Ok(scene)
 }
 
-fn shape_counts(scene_data: &Scene) -> serde_json::Value {
+fn shape_counts(scene_data: &Scene) -> serde_json::Map<String, serde_json::Value> {
     let mut counts = serde_json::Map::new();
     counts.insert("rectangle".to_string(), serde_json::json!(0));
     counts.insert("ellipse".to_string(), serde_json::json!(0));
@@ -169,10 +169,13 @@ fn shape_counts(scene_data: &Scene) -> serde_json::Value {
             crate::scene::LayerShape::Ellipse => "ellipse",
             crate::scene::LayerShape::RoundedRectangle => "rounded_rectangle",
         };
-        let current = counts.get(key).and_then(|value| value.as_u64()).unwrap_or(0);
+        let current = counts
+            .get(key)
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0);
         counts.insert(key.to_string(), serde_json::json!(current + 1));
     }
-    serde_json::Value::Object(counts)
+    counts
 }
 
 fn validate_command(path: &Path, json: bool) -> Result<()> {
