@@ -3,7 +3,7 @@ mod scene;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use render::{CpuRenderer, GpuRenderer, RenderLayer};
+use render::{CpuRenderer, GpuRenderer};
 use scene::Scene;
 use serde::Serialize;
 use std::{
@@ -132,17 +132,26 @@ fn run() -> Result<()> {
     match cli.command {
         Commands::Validate { scene, json } => validate_command(&scene, json),
         Commands::Capabilities { json } => capabilities_command(json),
-        Commands::Plan { scene, backend, start, end, json } => {
-            plan_command(&scene, backend, start, end, json)
-        }
-        Commands::Render { scene, output, backend, start, end } => {
-            render_command(&scene, &output, backend, start, end)
-        }
+        Commands::Plan {
+            scene,
+            backend,
+            start,
+            end,
+            json,
+        } => plan_command(&scene, backend, start, end, json),
+        Commands::Render {
+            scene,
+            output,
+            backend,
+            start,
+            end,
+        } => render_command(&scene, &output, backend, start, end),
     }
 }
 
 fn load_scene(path: &Path) -> Result<Scene> {
-    let bytes = fs::read(path).with_context(|| format!("could not read scene: {}", path.display()))?;
+    let bytes =
+        fs::read(path).with_context(|| format!("could not read scene: {}", path.display()))?;
     let scene: Scene = serde_json::from_slice(&bytes)
         .with_context(|| format!("scene JSON is invalid: {}", path.display()))?;
     scene.validate()?;
@@ -152,16 +161,19 @@ fn load_scene(path: &Path) -> Result<Scene> {
 fn validate_command(path: &Path, json: bool) -> Result<()> {
     let scene = load_scene(path)?;
     if json {
-        println!("{}", serde_json::json!({
-            "valid": true,
-            "schema_version": scene.schema_version,
-            "project": scene.project.name,
-            "layers": scene.layers.len(),
-            "frame_start": scene.render.frame_start,
-            "frame_end": scene.render.frame_end,
-            "width": scene.render.width,
-            "height": scene.render.height
-        }));
+        println!(
+            "{}",
+            serde_json::json!({
+                "valid": true,
+                "schema_version": scene.schema_version,
+                "project": scene.project.name,
+                "layers": scene.layers.len(),
+                "frame_start": scene.render.frame_start,
+                "frame_end": scene.render.frame_end,
+                "width": scene.render.width,
+                "height": scene.render.height
+            })
+        );
     } else {
         println!(
             "VALID: '{}' — {} layers, {}x{}, frames {}..{}",
@@ -177,7 +189,7 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
 }
 
 fn capabilities_command(json: bool) -> Result<()> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
     let reports: Vec<AdapterReport> = adapters
         .into_iter()
@@ -195,13 +207,16 @@ fn capabilities_command(json: bool) -> Result<()> {
         .collect();
 
     if json {
-        println!("{}", serde_json::json!({
-            "engine": "Parallax Forge",
-            "gpu_api": "wgpu",
-            "adapters": reports,
-            "cpu_fallback": true,
-            "output": ["png-sequence"]
-        }));
+        println!(
+            "{}",
+            serde_json::json!({
+                "engine": "Parallax Forge",
+                "gpu_api": "wgpu",
+                "adapters": reports,
+                "cpu_fallback": true,
+                "output": ["png-sequence"]
+            })
+        );
     } else {
         println!("Parallax Forge capabilities");
         println!("GPU API: wgpu / Vulkan, Metal, Direct3D 12, OpenGL where enabled by the build");
@@ -227,7 +242,6 @@ fn capabilities_command(json: bool) -> Result<()> {
     Ok(())
 }
 
-
 fn plan_command(
     scene_path: &Path,
     requested_backend: BackendArg,
@@ -244,7 +258,7 @@ fn plan_command(
     if end - start > 1_000_000 {
         bail!("requested range exceeds the safety limit of 1,000,001 frames");
     }
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter_count = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
         .into_iter()
         .filter(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
@@ -310,8 +324,12 @@ fn render_command(
     if end - start > 1_000_000 {
         bail!("requested range exceeds the safety limit of 1,000,001 frames");
     }
-    fs::create_dir_all(output_dir)
-        .with_context(|| format!("could not create output directory: {}", output_dir.display()))?;
+    fs::create_dir_all(output_dir).with_context(|| {
+        format!(
+            "could not create output directory: {}",
+            output_dir.display()
+        )
+    })?;
 
     let started = Instant::now();
     let (mut gpu, mut actual_backend, adapter_name) = match requested_backend {
@@ -360,14 +378,26 @@ fn render_command(
                 gpu = None;
                 actual_backend = "gpu_with_cpu_fallback".to_string();
                 cpu_fallback_frames += 1;
-                cpu.render(scene.render.width, scene.render.height, background, &evaluated)
+                cpu.render(
+                    scene.render.width,
+                    scene.render.height,
+                    background,
+                    &evaluated,
+                )
             }
-            Some(Err(error)) => return Err(error).context(format!("GPU failed on frame {frame_number}")),
+            Some(Err(error)) => {
+                return Err(error).context(format!("GPU failed on frame {frame_number}"));
+            }
             None => {
                 if matches!(requested_backend, BackendArg::Auto) {
                     cpu_fallback_frames += 1;
                 }
-                cpu.render(scene.render.width, scene.render.height, background, &evaluated)
+                cpu.render(
+                    scene.render.width,
+                    scene.render.height,
+                    background,
+                    &evaluated,
+                )
             }
         };
 
@@ -412,7 +442,10 @@ fn render_command(
 fn write_png_atomic(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<()> {
     let expected = width as usize * height as usize * 4;
     if rgba.len() != expected {
-        bail!("renderer returned {} bytes; expected {expected}", rgba.len());
+        bail!(
+            "renderer returned {} bytes; expected {expected}",
+            rgba.len()
+        );
     }
     let temp_path = path.with_extension("png.partial");
     {
@@ -422,11 +455,12 @@ fn write_png_atomic(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let mut writer = encoder.write_header().context("PNG header write failed")?;
-        writer.write_image_data(rgba).context("PNG pixel write failed")?;
+        writer
+            .write_image_data(rgba)
+            .context("PNG pixel write failed")?;
     }
-    fs::rename(&temp_path, path).with_context(|| {
-        format!("could not atomically commit frame {}", path.display())
-    })?;
+    fs::rename(&temp_path, path)
+        .with_context(|| format!("could not atomically commit frame {}", path.display()))?;
     Ok(())
 }
 

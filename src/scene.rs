@@ -50,11 +50,16 @@ pub struct Camera {
 
 impl Default for Camera {
     fn default() -> Self {
-        Self { position: [0.0, 0.0, 0.0], focal_length: default_focal_length() }
+        Self {
+            position: [0.0, 0.0, 0.0],
+            focal_length: default_focal_length(),
+        }
     }
 }
 
-fn default_focal_length() -> f32 { 2000.0 }
+fn default_focal_length() -> f32 {
+    2000.0
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -79,9 +84,15 @@ pub struct Layer {
     pub keyframes: Vec<Keyframe>,
 }
 
-fn default_scale() -> [f32; 2] { [1.0, 1.0] }
-fn default_opacity() -> f32 { 1.0 }
-fn default_true() -> bool { true }
+fn default_scale() -> [f32; 2] {
+    [1.0, 1.0]
+}
+fn default_opacity() -> f32 {
+    1.0
+}
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -111,7 +122,10 @@ pub enum Interpolation {
 impl Scene {
     pub fn validate(&self) -> Result<()> {
         if self.schema_version != "1.0" {
-            bail!("unsupported schema_version '{}'; supported version is '1.0'", self.schema_version);
+            bail!(
+                "unsupported schema_version '{}'; supported version is '1.0'",
+                self.schema_version
+            );
         }
         if self.project.name.trim().is_empty() {
             bail!("project.name must not be empty");
@@ -152,7 +166,10 @@ impl Scene {
                 bail!("every layer must have a non-empty id and name");
             }
             if !ids.insert(layer.id.as_str()) {
-                bail!("duplicate layer id '{}'; layer ids must be unique", layer.id);
+                bail!(
+                    "duplicate layer id '{}'; layer ids must be unique",
+                    layer.id
+                );
             }
             ensure_finite(&layer.position, &format!("layer '{}'.position", layer.id))?;
             ensure_finite(&layer.size, &format!("layer '{}'.size", layer.id))?;
@@ -162,7 +179,10 @@ impl Scene {
                 bail!("layer '{}'.size values must be greater than zero", layer.id);
             }
             if layer.scale.iter().any(|v| *v <= 0.0) {
-                bail!("layer '{}'.scale values must be greater than zero", layer.id);
+                bail!(
+                    "layer '{}'.scale values must be greater than zero",
+                    layer.id
+                );
             }
             if !layer.rotation_deg.is_finite() || !layer.opacity.is_finite() {
                 bail!("layer '{}': rotation and opacity must be finite", layer.id);
@@ -172,7 +192,10 @@ impl Scene {
             }
             ensure_unit_range(&layer.color, &format!("layer '{}'.color", layer.id))?;
             if layer.keyframes.len() > 100_000 {
-                bail!("layer '{}': keyframe count exceeds the current safety limit", layer.id);
+                bail!(
+                    "layer '{}': keyframe count exceeds the current safety limit",
+                    layer.id
+                );
             }
             total_keyframes = total_keyframes.saturating_add(layer.keyframes.len());
             if total_keyframes > 1_000_000 {
@@ -181,21 +204,35 @@ impl Scene {
             let mut keyframe_frames = std::collections::HashSet::new();
             for key in &layer.keyframes {
                 if !keyframe_frames.insert(key.frame) {
-                    bail!("layer '{}': duplicate keyframe at frame {}", layer.id, key.frame);
+                    bail!(
+                        "layer '{}': duplicate keyframe at frame {}",
+                        layer.id,
+                        key.frame
+                    );
                 }
-                if let Some(v) = key.position { ensure_finite(&v, "keyframe.position")?; }
+                if let Some(v) = key.position {
+                    ensure_finite(&v, "keyframe.position")?;
+                }
                 if let Some(v) = key.scale {
                     ensure_finite(&v, "keyframe.scale")?;
                     if v.iter().any(|component| *component <= 0.0) {
-                        bail!("layer '{}': keyframe scale values must be greater than zero", layer.id);
+                        bail!(
+                            "layer '{}': keyframe scale values must be greater than zero",
+                            layer.id
+                        );
                     }
                 }
                 if let Some(v) = key.rotation_deg {
-                    if !v.is_finite() { bail!("layer '{}': non-finite keyframe rotation", layer.id); }
+                    if !v.is_finite() {
+                        bail!("layer '{}': non-finite keyframe rotation", layer.id);
+                    }
                 }
                 if let Some(v) = key.opacity {
                     if !v.is_finite() || !(0.0..=1.0).contains(&v) {
-                        bail!("layer '{}': keyframe opacity must be finite and in 0..=1", layer.id);
+                        bail!(
+                            "layer '{}': keyframe opacity must be finite and in 0..=1",
+                            layer.id
+                        );
                     }
                 }
             }
@@ -208,18 +245,25 @@ impl Scene {
         for layer in self.layers.iter().filter(|layer| layer.visible) {
             let position = sample_vec3(&layer.keyframes, frame, layer.position, |k| k.position);
             let scale = sample_vec2(&layer.keyframes, frame, layer.scale, |k| k.scale);
-            let rotation = sample_scalar(&layer.keyframes, frame, layer.rotation_deg, |k| k.rotation_deg);
+            let rotation = sample_scalar(&layer.keyframes, frame, layer.rotation_deg, |k| {
+                k.rotation_deg
+            });
             let opacity = sample_scalar(&layer.keyframes, frame, layer.opacity, |k| k.opacity);
 
             let depth = position[2] - self.camera.position[2];
             let denominator = self.camera.focal_length - depth;
             if denominator <= self.camera.focal_length * 0.001 {
-                bail!("layer '{}' crossed the camera near plane at frame {frame}", layer.id);
+                bail!(
+                    "layer '{}' crossed the camera near plane at frame {frame}",
+                    layer.id
+                );
             }
             let perspective = self.camera.focal_length / denominator;
             let center = [
-                self.render.width as f32 * 0.5 + (position[0] - self.camera.position[0]) * perspective,
-                self.render.height as f32 * 0.5 + (position[1] - self.camera.position[1]) * perspective,
+                self.render.width as f32 * 0.5
+                    + (position[0] - self.camera.position[0]) * perspective,
+                self.render.height as f32 * 0.5
+                    + (position[1] - self.camera.position[1]) * perspective,
             ];
             let half_size = [
                 layer.size[0] * scale[0] * perspective * 0.5,
@@ -266,10 +310,18 @@ fn sample_scalar(
         .filter_map(|key| pick(key).map(|value| (key.frame, value, key.interpolation)))
         .collect();
     samples.sort_by_key(|sample| sample.0);
-    if samples.is_empty() { return base; }
-    if frame < samples[0].0 { return base; }
-    if frame == samples[0].0 { return samples[0].1; }
-    if frame >= samples[samples.len() - 1].0 { return samples[samples.len() - 1].1; }
+    if samples.is_empty() {
+        return base;
+    }
+    if frame < samples[0].0 {
+        return base;
+    }
+    if frame == samples[0].0 {
+        return samples[0].1;
+    }
+    if frame >= samples[samples.len() - 1].0 {
+        return samples[samples.len() - 1].1;
+    }
 
     for pair in samples.windows(2) {
         let (left_frame, left_value, interpolation) = pair[0];
@@ -289,7 +341,10 @@ fn sample_scalar(
 }
 
 fn sample_vec2(
-    keys: &[Keyframe], frame: u64, base: [f32; 2], pick: impl Fn(&Keyframe) -> Option<[f32; 2]> + Copy,
+    keys: &[Keyframe],
+    frame: u64,
+    base: [f32; 2],
+    pick: impl Fn(&Keyframe) -> Option<[f32; 2]> + Copy,
 ) -> [f32; 2] {
     [
         sample_scalar(keys, frame, base[0], |key| pick(key).map(|v| v[0])),
@@ -298,7 +353,10 @@ fn sample_vec2(
 }
 
 fn sample_vec3(
-    keys: &[Keyframe], frame: u64, base: [f32; 3], pick: impl Fn(&Keyframe) -> Option<[f32; 3]> + Copy,
+    keys: &[Keyframe],
+    frame: u64,
+    base: [f32; 3],
+    pick: impl Fn(&Keyframe) -> Option<[f32; 3]> + Copy,
 ) -> [f32; 3] {
     [
         sample_scalar(keys, frame, base[0], |key| pick(key).map(|v| v[0])),

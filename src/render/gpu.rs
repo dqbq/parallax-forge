@@ -23,7 +23,8 @@ pub struct GpuRenderer {
 
 impl GpuRenderer {
     pub async fn new() -> Result<Self> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
@@ -86,7 +87,9 @@ impl GpuRenderer {
         })
     }
 
-    pub fn adapter_name(&self) -> &str { &self.adapter_name }
+    pub fn adapter_name(&self) -> &str {
+        &self.adapter_name
+    }
 
     pub fn render(
         &mut self,
@@ -108,22 +111,28 @@ impl GpuRenderer {
                 mapped_at_creation: false,
             })
         } else {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("frame-layer-vertices"),
-                contents: bytemuck::cast_slice(&vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("frame-layer-vertices"),
+                    contents: bytemuck::cast_slice(&vertices),
+                    usage: wgpu::BufferUsages::VERTEX,
+                })
         };
 
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("offscreen-frame-target"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let unpadded_bytes_per_row = width.checked_mul(4).context("frame row size overflow")?;
@@ -155,9 +164,11 @@ impl GpuRenderer {
             },
         })];
 
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("frame-render-and-readback-encoder"),
-        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame-render-and-readback-encoder"),
+            });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("offscreen-2d-composite-pass"),
@@ -188,7 +199,11 @@ impl GpuRenderer {
                     rows_per_image: Some(height),
                 },
             },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
         );
         let submission = self.queue.submit(Some(encoder.finish()));
 
@@ -199,7 +214,7 @@ impl GpuRenderer {
         });
         self.device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: Some(Duration::from_secs(60)),
             })
             .map_err(|error| anyhow!("GPU readback wait failed: {error}"))?;
@@ -208,7 +223,9 @@ impl GpuRenderer {
             .context("GPU readback callback did not arrive")?
             .context("GPU readback mapping failed")?;
 
-        let mapped = slice.get_mapped_range();
+        let mapped = slice
+            .get_mapped_range()
+            .map_err(|error| anyhow!("GPU readback range failed: {error}"))?;
         let mut rgba = vec![0_u8; width as usize * height as usize * 4];
         for row in 0..height as usize {
             let src_start = row * padded_bytes_per_row as usize;
@@ -227,9 +244,9 @@ fn append_quad(vertices: &mut Vec<Vertex>, layer: &RenderLayer, width: u32, heig
     let (sin, cos) = layer.rotation_radians.sin_cos();
     let local = [
         [-layer.half_size[0], -layer.half_size[1]],
-        [ layer.half_size[0], -layer.half_size[1]],
-        [ layer.half_size[0],  layer.half_size[1]],
-        [-layer.half_size[0],  layer.half_size[1]],
+        [layer.half_size[0], -layer.half_size[1]],
+        [layer.half_size[0], layer.half_size[1]],
+        [-layer.half_size[0], layer.half_size[1]],
     ];
     let mut corners = [[0.0_f32; 2]; 4];
     for (index, point) in local.iter().enumerate() {
@@ -243,6 +260,9 @@ fn append_quad(vertices: &mut Vec<Vertex>, layer: &RenderLayer, width: u32, heig
     let alpha_color = layer.color;
     let indices = [0_usize, 1, 2, 0, 2, 3];
     for index in indices {
-        vertices.push(Vertex { position: corners[index], color: alpha_color });
+        vertices.push(Vertex {
+            position: corners[index],
+            color: alpha_color,
+        });
     }
 }

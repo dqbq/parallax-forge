@@ -53,3 +53,34 @@ jobs:
           test -f out/smoke/frame_000001.png
           test -f out/smoke/render_manifest.json
           cat out/smoke/render_manifest.json
+      - name: Render demo (full first scene, CPU) and encode MP4
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          target/release/parallax-forge render \
+            --scene examples/first_scene.json \
+            --output out/demo \
+            --backend cpu
+          test -f out/demo/frame_000071.png
+          ffmpeg -y -framerate 24 -i out/demo/frame_%06d.png \
+            -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
+            out/demo/parallax-forge-demo.mp4
+          ffmpeg -y -i out/demo/frame_%06d.png \
+            -vf "select='not(mod(n\,12))',scale=320:180,tile=3x2" \
+            -frames:v 1 -vsync vfr out/demo/contact-sheet.png
+          ls -lh out/demo/parallax-forge-demo.mp4 out/demo/contact-sheet.png
+          cat out/demo/render_manifest.json
+      - name: Upload demo artifact
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: parallax-forge-demo
+          retention-days: 14
+          path: |
+            out/demo/parallax-forge-demo.mp4
+            out/demo/contact-sheet.png
+            out/demo/frame_000000.png
+            out/demo/frame_000036.png
+            out/demo/frame_000071.png
+            out/demo/render_manifest.json
