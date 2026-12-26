@@ -177,7 +177,11 @@ fn shape_counts(scene_data: &Scene) -> serde_json::Map<String, serde_json::Value
     counts.insert("rectangle".to_string(), serde_json::json!(0));
     counts.insert("ellipse".to_string(), serde_json::json!(0));
     counts.insert("rounded_rectangle".to_string(), serde_json::json!(0));
-    for layer in scene_data.layers.iter().filter(|layer| layer.kind == LayerKind::Layer) {
+    for layer in scene_data
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == LayerKind::Layer)
+    {
         let key = match layer.shape {
             crate::scene::LayerShape::Rectangle => "rectangle",
             crate::scene::LayerShape::Ellipse => "ellipse",
@@ -243,7 +247,11 @@ fn inspect_command(path: &Path, frame_override: Option<u64>, json: bool) -> Resu
     let evaluator = scene.compile()?;
     let frame = frame_override.unwrap_or(scene.render.frame_start);
     if frame < scene.render.frame_start || frame > scene.render.frame_end {
-        bail!("inspect frame {frame} is outside scene range {}..{}", scene.render.frame_start, scene.render.frame_end);
+        bail!(
+            "inspect frame {frame} is outside scene range {}..{}",
+            scene.render.frame_start,
+            scene.render.frame_end
+        );
     }
     let evaluated = evaluator.evaluate(frame, &assets)?;
     let mut child_counts = std::collections::HashMap::<&str, usize>::new();
@@ -264,16 +272,23 @@ fn inspect_command(path: &Path, frame_override: Option<u64>, json: bool) -> Resu
             "keyframe_count": layer.keyframes.len()
         })
     }).collect();
-    let evaluated_nodes: Vec<serde_json::Value> = evaluated.iter().map(|layer| {
-        serde_json::json!({
-            "id": layer.id,
-            "world_z": layer.z,
-            "screen_center": layer.center,
-            "screen_half_size": layer.half_size,
-            "screen_rotation_radians": layer.rotation_radians
+    let evaluated_nodes: Vec<serde_json::Value> = evaluated
+        .iter()
+        .map(|layer| {
+            serde_json::json!({
+                "id": layer.id,
+                "world_z": layer.z,
+                "screen_center": layer.center,
+                "screen_half_size": layer.half_size,
+                "screen_rotation_radians": layer.rotation_radians
+            })
         })
-    }).collect();
-    let group_count = scene.layers.iter().filter(|layer| layer.kind == LayerKind::Group).count();
+        .collect();
+    let group_count = scene
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == LayerKind::Group)
+        .count();
     let report = serde_json::json!({
         "engine": "Parallax Forge",
         "engine_version": env!("CARGO_PKG_VERSION"),
@@ -292,12 +307,26 @@ fn inspect_command(path: &Path, frame_override: Option<u64>, json: bool) -> Resu
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
         println!("Scene graph: '{}' at frame {}", scene.project.name, frame);
-        println!("{} nodes | {} groups | {} renderable nodes | {} camera keyframes",
-            scene.layers.len(), group_count, scene.layers.len() - group_count, scene.camera.keyframes.len());
+        println!(
+            "{} nodes | {} groups | {} renderable nodes | {} camera keyframes",
+            scene.layers.len(),
+            group_count,
+            scene.layers.len() - group_count,
+            scene.camera.keyframes.len()
+        );
         for layer in &scene.layers {
-            let kind = if layer.kind == LayerKind::Group { "GROUP" } else { "LAYER" };
+            let kind = if layer.kind == LayerKind::Group {
+                "GROUP"
+            } else {
+                "LAYER"
+            };
             let parent = layer.parent_id.as_deref().unwrap_or("<root>");
-            println!("  [{kind}] {} <- {} ({} keyframes)", layer.id, parent, layer.keyframes.len());
+            println!(
+                "  [{kind}] {} <- {} ({} keyframes)",
+                layer.id,
+                parent,
+                layer.keyframes.len()
+            );
         }
         println!("Evaluated visible render layers: {}", evaluated.len());
     }

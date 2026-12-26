@@ -234,14 +234,18 @@ impl Scene {
             if !camera_keyframe_frames.insert(key.frame) {
                 bail!("camera has duplicate keyframe at frame {}", key.frame);
             }
-            if let Some(position) = key.position { ensure_finite(&position, "camera.keyframe.position")?; }
+            if let Some(position) = key.position {
+                ensure_finite(&position, "camera.keyframe.position")?;
+            }
             if let Some(focal_length) = key.focal_length {
                 if !focal_length.is_finite() || focal_length <= 0.0 {
                     bail!("camera keyframe focal_length must be finite and greater than zero");
                 }
             }
             if let Some(rotation) = key.rotation_deg {
-                if !rotation.is_finite() { bail!("camera keyframe rotation_deg must be finite"); }
+                if !rotation.is_finite() {
+                    bail!("camera keyframe rotation_deg must be finite");
+                }
             }
         }
 
@@ -254,8 +258,15 @@ impl Scene {
             if layer.id.trim().is_empty() || layer.name.trim().is_empty() {
                 bail!("every layer must have a non-empty id and name");
             }
-            if layer.parent_id.as_ref().is_some_and(|parent| parent.trim().is_empty()) {
-                bail!("layer '{}'.parent_id must be null or a non-empty node id", layer.id);
+            if layer
+                .parent_id
+                .as_ref()
+                .is_some_and(|parent| parent.trim().is_empty())
+            {
+                bail!(
+                    "layer '{}'.parent_id must be null or a non-empty node id",
+                    layer.id
+                );
             }
             if !ids.insert(layer.id.as_str()) {
                 bail!(
@@ -288,7 +299,10 @@ impl Scene {
                 );
             }
             if layer.kind == LayerKind::Group && layer.texture.is_some() {
-                bail!("group node '{}' cannot have a texture; put drawable content on a child layer", layer.id);
+                bail!(
+                    "group node '{}' cannot have a texture; put drawable content on a child layer",
+                    layer.id
+                );
             }
             if layer.size.iter().any(|v| *v <= 0.0) {
                 bail!("layer '{}'.size values must be greater than zero", layer.id);
@@ -389,7 +403,11 @@ impl Scene {
         for (index, layer) in self.layers.iter().enumerate() {
             if let Some(parent_id) = layer.parent_id.as_deref() {
                 let parent = *by_id.get(parent_id).ok_or_else(|| {
-                    anyhow::anyhow!("layer '{}': parent '{}' does not exist", layer.id, parent_id)
+                    anyhow::anyhow!(
+                        "layer '{}': parent '{}' does not exist",
+                        layer.id,
+                        parent_id
+                    )
                 })?;
                 if parent == index {
                     bail!("layer '{}': a node cannot parent itself", layer.id);
@@ -402,7 +420,9 @@ impl Scene {
         let mut queue = VecDeque::new();
         let mut depth = vec![0_usize; self.layers.len()];
         for (index, degree) in indegree.iter().enumerate() {
-            if *degree == 0 { queue.push_back(index); }
+            if *degree == 0 {
+                queue.push_back(index);
+            }
         }
         let mut order = Vec::with_capacity(self.layers.len());
         while let Some(parent) = queue.pop_front() {
@@ -410,15 +430,23 @@ impl Scene {
             for &child in &children[parent] {
                 depth[child] = depth[parent] + 1;
                 if depth[child] > 256 {
-                    bail!("scene hierarchy exceeds the maximum depth of 256 at node '{}'", self.layers[child].id);
+                    bail!(
+                        "scene hierarchy exceeds the maximum depth of 256 at node '{}'",
+                        self.layers[child].id
+                    );
                 }
                 indegree[child] -= 1;
-                if indegree[child] == 0 { queue.push_back(child); }
+                if indegree[child] == 0 {
+                    queue.push_back(child);
+                }
             }
         }
         if order.len() != self.layers.len() {
-            let cyclic = indegree.iter().position(|degree| *degree > 0)
-                .map(|index| self.layers[index].id.as_str()).unwrap_or("unknown");
+            let cyclic = indegree
+                .iter()
+                .position(|degree| *degree > 0)
+                .map(|index| self.layers[index].id.as_str())
+                .unwrap_or("unknown");
             bail!("scene graph contains a parent cycle involving node '{cyclic}'");
         }
         Ok(order)
@@ -430,17 +458,23 @@ impl Scene {
         for (index, layer) in self.layers.iter().enumerate() {
             by_id.insert(layer.id.as_str(), index);
         }
-        Ok(SceneEvaluator { scene: self, order, by_id })
+        Ok(SceneEvaluator {
+            scene: self,
+            order,
+            by_id,
+        })
     }
 
     /// Convenience evaluation for callers rendering only a single frame. Long render jobs
     /// should call `compile()` once and reuse the evaluator across all frames.
-    pub fn evaluate(&self, frame: u64, assets: &AssetStore) -> Result<Vec<crate::render::RenderLayer>> {
+    pub fn evaluate(
+        &self,
+        frame: u64,
+        assets: &AssetStore,
+    ) -> Result<Vec<crate::render::RenderLayer>> {
         self.compile()?.evaluate(frame, assets)
     }
-
 }
-
 
 pub struct SceneEvaluator<'a> {
     scene: &'a Scene,
@@ -449,57 +483,86 @@ pub struct SceneEvaluator<'a> {
 }
 
 impl SceneEvaluator<'_> {
-    pub fn evaluate(&self, frame: u64, assets: &AssetStore) -> Result<Vec<crate::render::RenderLayer>> {
+    pub fn evaluate(
+        &self,
+        frame: u64,
+        assets: &AssetStore,
+    ) -> Result<Vec<crate::render::RenderLayer>> {
         let scene = self.scene;
         let mut world = vec![WorldTransform::default(); scene.layers.len()];
         for &index in &self.order {
             let layer = &scene.layers[index];
-            let local_position = sample_vec3(&layer.keyframes, frame, layer.position, |key| key.position);
+            let local_position =
+                sample_vec3(&layer.keyframes, frame, layer.position, |key| key.position);
             let local_scale = sample_vec2(&layer.keyframes, frame, layer.scale, |key| key.scale);
-            let local_rotation = sample_scalar(&layer.keyframes, frame, layer.rotation_deg, |key| key.rotation_deg);
-            let local_opacity = sample_scalar(&layer.keyframes, frame, layer.opacity, |key| key.opacity);
-            let (position, scale, rotation, opacity, visible) = if let Some(parent_id) = layer.parent_id.as_deref() {
-                let parent_index = *self.by_id.get(parent_id).expect("parent graph validated");
-                let parent = world[parent_index];
-                let (sin, cos) = parent.rotation_radians.sin_cos();
-                let px = local_position[0] * parent.scale[0];
-                let py = local_position[1] * parent.scale[1];
-                (
-                    [
-                        parent.position[0] + px * cos - py * sin,
-                        parent.position[1] + px * sin + py * cos,
-                        parent.position[2] + local_position[2],
-                    ],
-                    [parent.scale[0] * local_scale[0], parent.scale[1] * local_scale[1]],
-                    parent.rotation_radians + local_rotation.to_radians(),
-                    parent.opacity * local_opacity,
-                    parent.visible && layer.visible,
-                )
-            } else {
-                (
-                    local_position,
-                    local_scale,
-                    local_rotation.to_radians(),
-                    local_opacity,
-                    layer.visible,
-                )
+            let local_rotation =
+                sample_scalar(&layer.keyframes, frame, layer.rotation_deg, |key| {
+                    key.rotation_deg
+                });
+            let local_opacity =
+                sample_scalar(&layer.keyframes, frame, layer.opacity, |key| key.opacity);
+            let (position, scale, rotation, opacity, visible) =
+                if let Some(parent_id) = layer.parent_id.as_deref() {
+                    let parent_index = *self.by_id.get(parent_id).expect("parent graph validated");
+                    let parent = world[parent_index];
+                    let (sin, cos) = parent.rotation_radians.sin_cos();
+                    let px = local_position[0] * parent.scale[0];
+                    let py = local_position[1] * parent.scale[1];
+                    (
+                        [
+                            parent.position[0] + px * cos - py * sin,
+                            parent.position[1] + px * sin + py * cos,
+                            parent.position[2] + local_position[2],
+                        ],
+                        [
+                            parent.scale[0] * local_scale[0],
+                            parent.scale[1] * local_scale[1],
+                        ],
+                        parent.rotation_radians + local_rotation.to_radians(),
+                        parent.opacity * local_opacity,
+                        parent.visible && layer.visible,
+                    )
+                } else {
+                    (
+                        local_position,
+                        local_scale,
+                        local_rotation.to_radians(),
+                        local_opacity,
+                        layer.visible,
+                    )
+                };
+            world[index] = WorldTransform {
+                position,
+                scale,
+                rotation_radians: rotation,
+                opacity,
+                visible,
             };
-            world[index] = WorldTransform { position, scale, rotation_radians: rotation, opacity, visible };
         }
 
-        let camera_position = sample_camera_vec3(
+        let camera_position =
+            sample_camera_vec3(&scene.camera.keyframes, frame, scene.camera.position);
+        let camera_focal_length = sample_camera_scalar(
             &scene.camera.keyframes,
             frame,
-            scene.camera.position,
+            scene.camera.focal_length,
+            |key| key.focal_length,
         );
-        let camera_focal_length = sample_camera_scalar(&scene.camera.keyframes, frame, scene.camera.focal_length, |key| key.focal_length);
-        let camera_rotation = sample_camera_scalar(&scene.camera.keyframes, frame, scene.camera.rotation_deg, |key| key.rotation_deg).to_radians();
+        let camera_rotation = sample_camera_scalar(
+            &scene.camera.keyframes,
+            frame,
+            scene.camera.rotation_deg,
+            |key| key.rotation_deg,
+        )
+        .to_radians();
         let (camera_sin, camera_cos) = camera_rotation.sin_cos();
 
         let mut result = Vec::with_capacity(scene.layers.len());
         for (index, layer) in scene.layers.iter().enumerate() {
             let transform = world[index];
-            if !transform.visible || layer.kind == LayerKind::Group { continue; }
+            if !transform.visible || layer.kind == LayerKind::Group {
+                continue;
+            }
             let uv_rect = sample_vec4(&layer.keyframes, frame, layer.uv_rect, |key| key.uv_rect);
             let texture = match layer.texture.as_deref() {
                 Some(reference) => Some(assets.texture(reference).ok_or_else(|| {
@@ -515,7 +578,10 @@ impl SceneEvaluator<'_> {
             let depth = transform.position[2] - camera_position[2];
             let denominator = camera_focal_length - depth;
             if denominator <= camera_focal_length * 0.001 {
-                bail!("layer '{}' crossed the camera near plane at frame {frame}", layer.id);
+                bail!(
+                    "layer '{}' crossed the camera near plane at frame {frame}",
+                    layer.id
+                );
             }
             let perspective = camera_focal_length / denominator;
             let relative_x = transform.position[0] - camera_position[0];
@@ -552,7 +618,7 @@ impl SceneEvaluator<'_> {
         }
         result.sort_by(|a, b| a.z.total_cmp(&b.z).then_with(|| a.id.cmp(&b.id)));
         Ok(result)
-        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -566,14 +632,24 @@ struct WorldTransform {
 
 impl Default for WorldTransform {
     fn default() -> Self {
-        Self { position: [0.0; 3], scale: [1.0; 2], rotation_radians: 0.0, opacity: 1.0, visible: true }
+        Self {
+            position: [0.0; 3],
+            scale: [1.0; 2],
+            rotation_radians: 0.0,
+            opacity: 1.0,
+            visible: true,
+        }
     }
 }
 
 fn sample_camera_scalar(
-    keys: &[CameraKeyframe], frame: u64, base: f32, pick: impl Fn(&CameraKeyframe) -> Option<f32>,
+    keys: &[CameraKeyframe],
+    frame: u64,
+    base: f32,
+    pick: impl Fn(&CameraKeyframe) -> Option<f32>,
 ) -> f32 {
-    let mut samples: Vec<(u64, f32, Interpolation)> = keys.iter()
+    let mut samples: Vec<(u64, f32, Interpolation)> = keys
+        .iter()
         .filter_map(|key| pick(key).map(|value| (key.frame, value, key.interpolation)))
         .collect();
     samples.sort_by_key(|sample| sample.0);
@@ -582,17 +658,31 @@ fn sample_camera_scalar(
 
 fn sample_camera_vec3(keys: &[CameraKeyframe], frame: u64, base: [f32; 3]) -> [f32; 3] {
     [
-        sample_camera_scalar(keys, frame, base[0], |key| key.position.map(|value| value[0])),
-        sample_camera_scalar(keys, frame, base[1], |key| key.position.map(|value| value[1])),
-        sample_camera_scalar(keys, frame, base[2], |key| key.position.map(|value| value[2])),
+        sample_camera_scalar(keys, frame, base[0], |key| {
+            key.position.map(|value| value[0])
+        }),
+        sample_camera_scalar(keys, frame, base[1], |key| {
+            key.position.map(|value| value[1])
+        }),
+        sample_camera_scalar(keys, frame, base[2], |key| {
+            key.position.map(|value| value[2])
+        }),
     ]
 }
 
 fn sample_samples(samples: &[(u64, f32, Interpolation)], frame: u64, base: f32) -> f32 {
-    if samples.is_empty() { return base; }
-    if frame < samples[0].0 { return base; }
-    if frame == samples[0].0 { return samples[0].1; }
-    if frame >= samples[samples.len() - 1].0 { return samples[samples.len() - 1].1; }
+    if samples.is_empty() {
+        return base;
+    }
+    if frame < samples[0].0 {
+        return base;
+    }
+    if frame == samples[0].0 {
+        return samples[0].1;
+    }
+    if frame >= samples[samples.len() - 1].0 {
+        return samples[samples.len() - 1].1;
+    }
     for pair in samples.windows(2) {
         let (left_frame, left_value, interpolation) = pair[0];
         let (right_frame, right_value, _) = pair[1];
@@ -810,24 +900,28 @@ mod tests {
         assert!(boat.texture.is_some());
     }
 
-
     fn minimal_scene(layers: &str, camera: &str) -> Scene {
-        let json = format!(r#"{{
+        let json = format!(
+            r#"{{
             "schema_version":"1.0",
             "project":{{"name":"scene graph test"}},
             "render":{{"width":100,"height":100,"fps":{{"numerator":24,"denominator":1}},"frame_start":0,"frame_end":10,"background":[0.0,0.0,0.0,1.0]}},
             "camera":{camera},
             "layers":{layers}
-        }}"#);
+        }}"#
+        );
         serde_json::from_str(&json).unwrap()
     }
 
     #[test]
     fn group_parent_transforms_children_and_inherits_opacity() {
-        let scene = minimal_scene(r#"[
+        let scene = minimal_scene(
+            r#"[
             {"id":"rig","name":"Rig","kind":"group","position":[10.0,20.0,0.0],"size":[1.0,1.0],"scale":[2.0,2.0],"rotation_deg":90.0,"color":[1.0,1.0,1.0,1.0],"opacity":0.5},
             {"id":"sprite","name":"Child sprite","parent_id":"rig","position":[10.0,0.0,0.0],"size":[10.0,10.0],"color":[1.0,1.0,1.0,1.0],"opacity":0.8}
-        ]"#, r#"{"position":[0.0,0.0,0.0],"focal_length":2000.0}"#);
+        ]"#,
+            r#"{"position":[0.0,0.0,0.0],"focal_length":2000.0}"#,
+        );
         scene.validate().unwrap();
         let evaluated = scene.evaluate(0, &AssetStore::default()).unwrap();
         assert_eq!(evaluated.len(), 1, "groups must not draw pixels");
@@ -842,45 +936,71 @@ mod tests {
 
     #[test]
     fn hidden_group_hides_all_descendants() {
-        let scene = minimal_scene(r#"[
+        let scene = minimal_scene(
+            r#"[
             {"id":"rig","name":"Rig","kind":"group","position":[0.0,0.0,0.0],"size":[1.0,1.0],"visible":false,"color":[1.0,1.0,1.0,1.0]},
             {"id":"sprite","name":"Child sprite","parent_id":"rig","position":[0.0,0.0,0.0],"size":[10.0,10.0],"color":[1.0,1.0,1.0,1.0]}
-        ]"#, "{}");
+        ]"#,
+            "{}",
+        );
         scene.validate().unwrap();
-        assert!(scene.evaluate(0, &AssetStore::default()).unwrap().is_empty());
+        assert!(
+            scene
+                .evaluate(0, &AssetStore::default())
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
     fn camera_keyframes_animate_position_rotation_and_focal_length() {
-        let scene = minimal_scene(r#"[
+        let scene = minimal_scene(
+            r#"[
             {"id":"sprite","name":"Sprite","position":[100.0,0.0,-500.0],"size":[10.0,10.0],"color":[1.0,1.0,1.0,1.0]}
-        ]"#, r#"{
+        ]"#,
+            r#"{
             "position":[0.0,0.0,0.0],"focal_length":1000.0,
             "keyframes":[
                 {"frame":0,"position":[0.0,0.0,0.0],"rotation_deg":0.0,"focal_length":1000.0,"interpolation":"linear"},
                 {"frame":10,"position":[100.0,0.0,0.0],"rotation_deg":90.0,"focal_length":2000.0,"interpolation":"linear"}
             ]
-        }"#);
+        }"#,
+        );
         scene.validate().unwrap();
         let evaluated = scene.evaluate(10, &AssetStore::default()).unwrap();
         let sprite = &evaluated[0];
         assert!((sprite.center[0] - 50.0).abs() < 0.001);
         assert!((sprite.center[1] - 50.0).abs() < 0.001);
         assert!((sprite.rotation_radians.to_degrees() + 90.0).abs() < 0.001);
-        assert!((sprite.half_size[0] - 4.0).abs() < 0.001, "animated focal length should change perspective scale");
+        assert!(
+            (sprite.half_size[0] - 4.0).abs() < 0.001,
+            "animated focal length should change perspective scale"
+        );
     }
 
     #[test]
     fn invalid_scene_graph_parent_and_cycles_are_rejected() {
-        let missing = minimal_scene(r#"[
+        let missing = minimal_scene(
+            r#"[
             {"id":"child","name":"Child","parent_id":"missing","position":[0.0,0.0,0.0],"size":[1.0,1.0],"color":[1.0,1.0,1.0,1.0]}
-        ]"#, "{}");
-        assert!(missing.validate().unwrap_err().to_string().contains("does not exist"));
+        ]"#,
+            "{}",
+        );
+        assert!(
+            missing
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("does not exist")
+        );
 
-        let cycle = minimal_scene(r#"[
+        let cycle = minimal_scene(
+            r#"[
             {"id":"a","name":"A","parent_id":"b","position":[0.0,0.0,0.0],"size":[1.0,1.0],"color":[1.0,1.0,1.0,1.0]},
             {"id":"b","name":"B","parent_id":"a","position":[0.0,0.0,0.0],"size":[1.0,1.0],"color":[1.0,1.0,1.0,1.0]}
-        ]"#, "{}");
+        ]"#,
+            "{}",
+        );
         assert!(cycle.validate().unwrap_err().to_string().contains("cycle"));
     }
 
