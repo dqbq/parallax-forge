@@ -1,5 +1,5 @@
-use anyhow::{Result, bail};
 use crate::render::AssetStore;
+use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -211,10 +211,20 @@ impl Scene {
                 || layer.uv_rect[0] >= layer.uv_rect[2]
                 || layer.uv_rect[1] >= layer.uv_rect[3]
             {
-                bail!("layer '{}'.uv_rect must be an increasing normalized rectangle inside 0..=1", layer.id);
+                bail!(
+                    "layer '{}'.uv_rect must be an increasing normalized rectangle inside 0..=1",
+                    layer.id
+                );
             }
-            if layer.texture.as_ref().is_some_and(|path| path.trim().is_empty()) {
-                bail!("layer '{}'.texture must be null or a non-empty relative PNG path", layer.id);
+            if layer
+                .texture
+                .as_ref()
+                .is_some_and(|path| path.trim().is_empty())
+            {
+                bail!(
+                    "layer '{}'.texture must be null or a non-empty relative PNG path",
+                    layer.id
+                );
             }
             if layer.size.iter().any(|v| *v <= 0.0) {
                 bail!("layer '{}'.size values must be greater than zero", layer.id);
@@ -291,7 +301,10 @@ impl Scene {
                         || v[0] >= v[2]
                         || v[1] >= v[3]
                     {
-                        bail!("layer '{}': keyframe uv_rect must be an increasing normalized rectangle inside 0..=1", layer.id);
+                        bail!(
+                            "layer '{}': keyframe uv_rect must be an increasing normalized rectangle inside 0..=1",
+                            layer.id
+                        );
                     }
                 }
             }
@@ -299,7 +312,11 @@ impl Scene {
         Ok(())
     }
 
-    pub fn evaluate(&self, frame: u64, assets: &AssetStore) -> Result<Vec<crate::render::RenderLayer>> {
+    pub fn evaluate(
+        &self,
+        frame: u64,
+        assets: &AssetStore,
+    ) -> Result<Vec<crate::render::RenderLayer>> {
         let mut result = Vec::with_capacity(self.layers.len());
         for layer in self.layers.iter().filter(|layer| layer.visible) {
             let position = sample_vec3(&layer.keyframes, frame, layer.position, |k| k.position);
@@ -310,7 +327,13 @@ impl Scene {
             let opacity = sample_scalar(&layer.keyframes, frame, layer.opacity, |k| k.opacity);
             let uv_rect = sample_vec4(&layer.keyframes, frame, layer.uv_rect, |k| k.uv_rect);
             let texture = match layer.texture.as_deref() {
-                Some(reference) => Some(assets.texture(reference).ok_or_else(|| anyhow::anyhow!("layer '{}': texture '{}' was not loaded", layer.id, reference))?),
+                Some(reference) => Some(assets.texture(reference).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "layer '{}': texture '{}' was not loaded",
+                        layer.id,
+                        reference
+                    )
+                })?),
                 None => None,
             };
 
@@ -425,7 +448,10 @@ fn sample_vec2(
 }
 
 fn sample_vec4(
-    keys: &[Keyframe], frame: u64, base: [f32; 4], pick: impl Fn(&Keyframe) -> Option<[f32; 4]> + Copy,
+    keys: &[Keyframe],
+    frame: u64,
+    base: [f32; 4],
+    pick: impl Fn(&Keyframe) -> Option<[f32; 4]> + Copy,
 ) -> [f32; 4] {
     [
         sample_scalar(keys, frame, base[0], |key| pick(key).map(|v| v[0])),
@@ -537,7 +563,8 @@ mod tests {
 
     #[test]
     fn texture_demo_loads_png_assets_and_sprite_uv_keys() {
-        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_texture_parallax.json")).unwrap();
+        let scene: Scene =
+            serde_json::from_str(include_str!("../examples/demo_texture_parallax.json")).unwrap();
         assert!(scene.validate().is_ok());
         let scene_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("examples/demo_texture_parallax.json");
@@ -545,7 +572,10 @@ mod tests {
         assert_eq!(assets.texture_count(), 4);
         assert!(assets.decoded_bytes() > 0);
         let rendered_layers = scene.evaluate(16, &assets).unwrap();
-        let boat = rendered_layers.iter().find(|layer| layer.id == "sailboat").unwrap();
+        let boat = rendered_layers
+            .iter()
+            .find(|layer| layer.id == "sailboat")
+            .unwrap();
         assert_eq!(boat.uv_rect, [0.5, 0.0, 0.75, 1.0]);
         assert!(boat.texture.is_some());
     }

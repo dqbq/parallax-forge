@@ -93,14 +93,20 @@ impl CpuRenderer {
                         let unit_x = local_x * item.inverse_half_size[0];
                         let unit_y = local_y * item.inverse_half_size[1];
                         if inside_shape(layer.shape, layer.corner_radius, unit_x, unit_y) {
-                            let safe_uv_rect = layer.texture.as_ref()
+                            let safe_uv_rect = layer
+                                .texture
+                                .as_ref()
                                 .map(|texture| texture.texel_safe_uv_rect(layer.uv_rect))
                                 .unwrap_or([0.5, 0.5, 0.5, 0.5]);
                             let uv = [
-                                safe_uv_rect[0] + (unit_x * 0.5 + 0.5) * (safe_uv_rect[2] - safe_uv_rect[0]),
-                                safe_uv_rect[1] + (unit_y * 0.5 + 0.5) * (safe_uv_rect[3] - safe_uv_rect[1]),
+                                safe_uv_rect[0]
+                                    + (unit_x * 0.5 + 0.5) * (safe_uv_rect[2] - safe_uv_rect[0]),
+                                safe_uv_rect[1]
+                                    + (unit_y * 0.5 + 0.5) * (safe_uv_rect[3] - safe_uv_rect[1]),
                             ];
-                            let texel = layer.texture.as_ref()
+                            let texel = layer
+                                .texture
+                                .as_ref()
                                 .map(|texture| texture.sample_linear(uv[0], uv[1]))
                                 .unwrap_or([1.0, 1.0, 1.0, 1.0]);
                             let source = [
@@ -225,5 +231,4 @@ mod tests {
         let pixels = CpuRenderer.render(1, 1, [0.0, 0.0, 0.0, 1.0], &[layer]);
         assert_eq!(&pixels[0..4], &[0, 255, 0, 255]);
     }
-
 }

@@ -38,8 +38,10 @@ impl TextureAsset {
     /// Bilinear sample using GPU-style normalized texel coordinates, returned in linear light.
     #[inline]
     pub fn sample_linear(&self, u: f32, v: f32) -> [f32; 4] {
-        let x = (u.clamp(0.0, 1.0) * self.width as f32 - 0.5).clamp(0.0, self.width.saturating_sub(1) as f32);
-        let y = (v.clamp(0.0, 1.0) * self.height as f32 - 0.5).clamp(0.0, self.height.saturating_sub(1) as f32);
+        let x = (u.clamp(0.0, 1.0) * self.width as f32 - 0.5)
+            .clamp(0.0, self.width.saturating_sub(1) as f32);
+        let y = (v.clamp(0.0, 1.0) * self.height as f32 - 0.5)
+            .clamp(0.0, self.height.saturating_sub(1) as f32);
         let x0 = x.floor() as u32;
         let y0 = y.floor() as u32;
         let x1 = (x0 + 1).min(self.width - 1);
@@ -82,46 +84,81 @@ impl AssetStore {
     /// Load unique PNG files referenced by a scene. Relative paths are confined to the
     /// directory containing the scene file so an agent cannot escape its project root.
     pub fn load_for_scene(scene_path: &Path, scene: &Scene) -> Result<Self> {
-        let scene_parent = scene_path.parent().filter(|path| !path.as_os_str().is_empty())
+        let scene_parent = scene_path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let scene_dir = scene_parent
-            .canonicalize()
-            .with_context(|| format!("could not resolve scene directory for {}", scene_path.display()))?;
+        let scene_dir = scene_parent.canonicalize().with_context(|| {
+            format!(
+                "could not resolve scene directory for {}",
+                scene_path.display()
+            )
+        })?;
 
         let mut store = Self::default();
         for layer in &scene.layers {
-            let Some(reference) = layer.texture.as_deref() else { continue };
+            let Some(reference) = layer.texture.as_deref() else {
+                continue;
+            };
             if store.textures.contains_key(reference) {
                 continue;
             }
 
             let relative = Path::new(reference);
             if relative.is_absolute()
-                || relative.components().any(|part| matches!(part, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+                || relative.components().any(|part| {
+                    matches!(
+                        part,
+                        Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                    )
+                })
             {
-                bail!("layer '{}': texture path '{}' must be relative and may not escape the scene directory", layer.id, reference);
+                bail!(
+                    "layer '{}': texture path '{}' must be relative and may not escape the scene directory",
+                    layer.id,
+                    reference
+                );
             }
-            if relative.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("png")) != Some(true) {
-                bail!("layer '{}': '{}' is not a supported PNG texture; v0.3 supports PNG assets", layer.id, reference);
+            if relative
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("png"))
+                != Some(true)
+            {
+                bail!(
+                    "layer '{}': '{}' is not a supported PNG texture; v0.3 supports PNG assets",
+                    layer.id,
+                    reference
+                );
             }
 
             let resolved = scene_dir.join(relative).canonicalize().with_context(|| {
-                format!("layer '{}': texture asset '{}' does not exist or cannot be read", layer.id, reference)
+                format!(
+                    "layer '{}': texture asset '{}' does not exist or cannot be read",
+                    layer.id, reference
+                )
             })?;
             if !resolved.starts_with(&scene_dir) {
-                bail!("layer '{}': texture path '{}' resolves outside the scene directory", layer.id, reference);
+                bail!(
+                    "layer '{}': texture path '{}' resolves outside the scene directory",
+                    layer.id,
+                    reference
+                );
             }
             let key = resolved.to_string_lossy().into_owned();
-            let asset = if let Some(existing) = store.textures.values().find(|asset| asset.key == key) {
-                Arc::clone(existing)
-            } else {
-                let decoded = Arc::new(decode_png(&resolved, key.clone())?);
-                store.decoded_bytes = store.decoded_bytes.saturating_add(decoded.rgba.len() as u64);
-                if store.decoded_bytes > 1_073_741_824 {
-                    bail!("scene texture assets exceed the 1 GiB decoded-memory safety limit");
-                }
-                decoded
-            };
+            let asset =
+                if let Some(existing) = store.textures.values().find(|asset| asset.key == key) {
+                    Arc::clone(existing)
+                } else {
+                    let decoded = Arc::new(decode_png(&resolved, key.clone())?);
+                    store.decoded_bytes = store
+                        .decoded_bytes
+                        .saturating_add(decoded.rgba.len() as u64);
+                    if store.decoded_bytes > 1_073_741_824 {
+                        bail!("scene texture assets exceed the 1 GiB decoded-memory safety limit");
+                    }
+                    decoded
+                };
             store.textures.insert(reference.to_string(), asset);
         }
         Ok(store)
@@ -141,22 +178,34 @@ impl AssetStore {
 }
 
 fn decode_png(path: &PathBuf, key: String) -> Result<TextureAsset> {
-    let file = File::open(path).with_context(|| format!("could not open texture {}", path.display()))?;
+    let file =
+        File::open(path).with_context(|| format!("could not open texture {}", path.display()))?;
     let mut decoder = png::Decoder::new(BufReader::new(file));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().with_context(|| format!("invalid PNG texture {}", path.display()))?;
+    let mut reader = decoder
+        .read_info()
+        .with_context(|| format!("invalid PNG texture {}", path.display()))?;
     let header = reader.info();
     if header.width == 0 || header.height == 0 || header.width > 16_384 || header.height > 16_384 {
-        bail!("texture '{}' dimensions must be within 1..=16,384 pixels", path.display());
+        bail!(
+            "texture '{}' dimensions must be within 1..=16,384 pixels",
+            path.display()
+        );
     }
     let header_pixels = header.width as u64 * header.height as u64;
     if header_pixels > 67_108_864 {
-        bail!("texture '{}' exceeds the 67,108,864-pixel safety limit", path.display());
+        bail!(
+            "texture '{}' exceeds the 67,108,864-pixel safety limit",
+            path.display()
+        );
     }
-    let output_size = reader.output_buffer_size()
+    let output_size = reader
+        .output_buffer_size()
         .context("PNG decoder output size exceeds this platform's addressable memory")?;
     let mut buffer = vec![0; output_size];
-    let info = reader.next_frame(&mut buffer).with_context(|| format!("could not decode PNG texture {}", path.display()))?;
+    let info = reader
+        .next_frame(&mut buffer)
+        .with_context(|| format!("could not decode PNG texture {}", path.display()))?;
     let pixel_count = info.width as u64 * info.height as u64;
     let data = &buffer[..info.buffer_size()];
     let mut rgba = Vec::with_capacity(pixel_count as usize * 4);
@@ -177,12 +226,23 @@ fn decode_png(path: &PathBuf, key: String) -> Result<TextureAsset> {
                 rgba.extend_from_slice(&[*value, *value, *value, 255]);
             }
         }
-        ColorType::Indexed => bail!("PNG palette expansion failed for texture '{}'", path.display()),
+        ColorType::Indexed => bail!(
+            "PNG palette expansion failed for texture '{}'",
+            path.display()
+        ),
     }
     if rgba.len() != pixel_count as usize * 4 {
-        bail!("decoded texture '{}' returned an unexpected pixel buffer size", path.display());
+        bail!(
+            "decoded texture '{}' returned an unexpected pixel buffer size",
+            path.display()
+        );
     }
-    Ok(TextureAsset { key, width: info.width, height: info.height, rgba })
+    Ok(TextureAsset {
+        key,
+        width: info.width,
+        height: info.height,
+        rgba,
+    })
 }
 
 #[inline]

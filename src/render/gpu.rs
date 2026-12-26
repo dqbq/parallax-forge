@@ -14,8 +14,7 @@ struct Vertex {
     uv: [f32; 2],
 }
 
-const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 5] =
-    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2, 3 => Float32x2, 4 => Float32x2];
+const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2, 3 => Float32x2, 4 => Float32x2];
 const WHITE_TEXTURE_KEY: &str = "__parallax_forge_builtin_white";
 
 struct GpuTexture {
@@ -143,10 +142,15 @@ impl GpuRenderer {
         let mut vertices = Vec::with_capacity(layers.len() * 6);
         for layer in layers {
             if let Some(asset) = &layer.texture {
-                if asset.width > self.max_texture_dimension_2d || asset.height > self.max_texture_dimension_2d {
+                if asset.width > self.max_texture_dimension_2d
+                    || asset.height > self.max_texture_dimension_2d
+                {
                     bail!(
                         "texture '{}' is {}x{}, exceeding this GPU device's {}-pixel 2D texture limit",
-                        asset.key, asset.width, asset.height, self.max_texture_dimension_2d
+                        asset.key,
+                        asset.width,
+                        asset.height,
+                        self.max_texture_dimension_2d
                     );
                 }
                 if !self.textures.contains_key(&asset.key) {
@@ -245,10 +249,14 @@ impl GpuRenderer {
                 pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 for (index, layer) in layers.iter().enumerate() {
-                    let texture_key = layer.texture.as_ref()
+                    let texture_key = layer
+                        .texture
+                        .as_ref()
                         .map(|asset| asset.key.as_str())
                         .unwrap_or(WHITE_TEXTURE_KEY);
-                    let gpu_texture = self.textures.get(texture_key)
+                    let gpu_texture = self
+                        .textures
+                        .get(texture_key)
                         .ok_or_else(|| anyhow!("GPU texture cache is missing '{}'", texture_key))?;
                     pass.set_bind_group(0, &gpu_texture.bind_group, &[]);
                     let first_vertex = index as u32 * 6;
@@ -324,13 +332,18 @@ fn upload_texture(
 ) -> GpuTexture {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
-        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
     });
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -345,18 +358,32 @@ fn upload_texture(
             bytes_per_row: Some(width * 4),
             rows_per_image: Some(height),
         },
-        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
     );
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(label),
         layout,
         entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
         ],
     });
-    GpuTexture { _texture: texture, _view: view, bind_group }
+    GpuTexture {
+        _texture: texture,
+        _view: view,
+        bind_group,
+    }
 }
 
 fn append_quad(vertices: &mut Vec<Vertex>, layer: &RenderLayer, width: u32, height: u32) {
@@ -388,7 +415,9 @@ fn append_quad(vertices: &mut Vec<Vertex>, layer: &RenderLayer, width: u32, heig
         [1.0_f32, 1.0_f32],
         [-1.0_f32, 1.0_f32],
     ];
-    let safe_uv_rect = layer.texture.as_ref()
+    let safe_uv_rect = layer
+        .texture
+        .as_ref()
         .map(|asset| asset.texel_safe_uv_rect(layer.uv_rect))
         .unwrap_or([0.5, 0.5, 0.5, 0.5]);
     let uv_positions = [

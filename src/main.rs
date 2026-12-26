@@ -216,7 +216,11 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        println!("Textures: {} PNG asset(s), {} decoded bytes", assets.texture_count(), assets.decoded_bytes());
+        println!(
+            "Textures: {} PNG asset(s), {} decoded bytes",
+            assets.texture_count(),
+            assets.decoded_bytes()
+        );
     }
     Ok(())
 }
