@@ -108,10 +108,12 @@ impl GpuRenderer {
             &queue,
             &texture_layout,
             &sampler,
-            WHITE_TEXTURE_KEY,
-            1,
-            1,
-            &[255, 255, 255, 255],
+            TextureUpload {
+                label: WHITE_TEXTURE_KEY,
+                width: 1,
+                height: 1,
+                rgba: &[255, 255, 255, 255],
+            },
         );
         let mut textures = HashMap::new();
         textures.insert(WHITE_TEXTURE_KEY.to_string(), white);
@@ -159,10 +161,12 @@ impl GpuRenderer {
                         &self.queue,
                         &self.texture_layout,
                         &self.sampler,
-                        &asset.key,
-                        asset.width,
-                        asset.height,
-                        &asset.rgba,
+                        TextureUpload {
+                            label: &asset.key,
+                            width: asset.width,
+                            height: asset.height,
+                            rgba: &asset.rgba,
+                        },
                     );
                     self.textures.insert(asset.key.clone(), uploaded);
                 }
@@ -320,16 +324,26 @@ impl GpuRenderer {
     }
 }
 
+struct TextureUpload<'a> {
+    label: &'a str,
+    width: u32,
+    height: u32,
+    rgba: &'a [u8],
+}
+
 fn upload_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
-    label: &str,
-    width: u32,
-    height: u32,
-    rgba: &[u8],
+    upload: TextureUpload<'_>,
 ) -> GpuTexture {
+    let TextureUpload {
+        label,
+        width,
+        height,
+        rgba,
+    } = upload;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {

@@ -421,7 +421,7 @@ fn sample_scalar(
     for pair in samples.windows(2) {
         let (left_frame, left_value, interpolation) = pair[0];
         let (right_frame, right_value, _) = pair[1];
-        if (left_frame..=right_frame).contains(&frame) {
+        if (left_frame..right_frame).contains(&frame) {
             let span = (right_frame - left_frame) as f32;
             let mut t = (frame - left_frame) as f32 / span;
             t = match interpolation {
