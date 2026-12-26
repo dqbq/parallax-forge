@@ -1,4 +1,4 @@
-# Agent contract (v0.1)
+# Agent contract (v0.4)
 
 Parallax Forge is designed to be called by tools/agents, not operated through a desktop UI.
 
@@ -12,6 +12,16 @@ parallax-forge validate --scene path/to/scene.json --json
 
 Returns one JSON object with `valid`, `schema_version`, project name, layer count, frame range,
 and output dimensions. It also decodes every referenced PNG asset and reports asset count/decoded bytes. Invalid input exits non-zero and writes diagnostics to stderr.
+
+### Inspect
+
+```bash
+parallax-forge inspect --scene path/to/scene.json --frame 48 --json
+```
+
+Returns the node list (IDs, kinds, parents, child counts, visibility and keyframe counts) plus
+screen-space transforms for renderable nodes at the requested frame. If `--frame` is omitted,
+the scene start frame is used. This is a read-only operation.
 
 ### Capabilities
 
@@ -62,8 +72,8 @@ resolution, memory, execution-time, and output-size quotas.
 
 ## Planned machine contract
 
-The next API revision should add JSON Schema generation, stable machine error codes, `plan` and
-`inspect` operations, JSON Lines progress, job IDs, cancellation/resume, and JSON-RPC 2.0 over stdio.
+Future API revisions should add JSON Schema generation, stable machine error codes, richer `plan`
+output, JSON Lines progress, job IDs, cancellation/resume, and JSON-RPC 2.0 over stdio.
 These should call the same internal Rust engine API as the CLI; there must not be a second renderer
 implementation for agents.
 
@@ -74,3 +84,15 @@ components are rejected, and resolved symlinks must remain inside the scene dire
 importer supports PNG to RGBA8, with bilinear sampling on CPU and cached sRGB GPU textures.
 `uv_rect: [u0, v0, u1, v1]` selects a normalized sprite-sheet region; keyframes may animate
 `uv_rect` and should use `interpolation: "step"` for discrete atlas cells.
+
+## v0.4 scene graph and camera contract
+
+`layers[].parent_id` may reference any node in the same scene. Parent transforms are evaluated before
+children; local XY position is scaled and rotated by the parent, Z positions add, scale multiplies,
+rotation adds, and opacity multiplies. Visibility is inherited. A `kind: "group"` node participates
+in transform inheritance and inspection but is not rendered. Unknown parents, self-parenting, cycles,
+and hierarchy depth greater than 256 are rejected.
+
+The camera supports optional frame-keyed `position`, `rotation_deg` and `focal_length`. Unkeyed
+properties retain their base camera value. Camera roll is applied as an inverse world rotation before
+perspective projection.

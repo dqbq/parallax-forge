@@ -20,11 +20,13 @@
   relinking rules, and dependency manifests.
 - Image assets: JPEG, TIFF, OpenEXR, texture atlas mipmaps, video plates/proxies and image sequences.
 - [x] First PNG asset importer and animated normalized UV atlas crops (v0.3); production formats remain planned.
+- [x] Scene graph parent transforms and animated 2.5D camera (v0.4); nested compositions remain planned.
 - Video plates and proxies with explicit frame-rate/timecode handling.
 - 2.5D planes/sprites with anchor points, pivots, crop/trim, nine-slice, parenting, constraints,
   camera-relative parallax, depth maps, and layered camera rigs.
 - Vector paths, text/glyph shaping, SVG import, masks, alpha mattes, track mattes.
-- Scene graph IDs stable across edits; layers, groups, nested compositions, precomps.
+- [x] Parent-child scene graph transforms, non-rendering groups, inherited visibility/opacity (v0.4).
+- [ ] Nested compositions/precomps, reusable composition instances, constraints and stable edit IDs.
 - Schema migrations and generated JSON Schema for agent validation.
 
 ## 2. Animation and simulation
@@ -32,7 +34,8 @@
 - Typed animatable properties, expressions, procedural curves, graph-based modifiers.
 - Hermite/Bezier easing, hold/linear/smooth, overshoot controls, markers, events, retiming.
 - Deterministic particle systems, emitters, forces, attractors, turbulence, trails.
-- 2.5D camera animation, shake, parallax rigs, lens/framing controls.
+- [x] 2.5D camera animation for position, roll and focal length (v0.4).
+- [ ] Camera shake, parallax rigs, lens/framing controls, constraints and camera layers.
 - Frame-exact deterministic simulation with checkpointable state and seed control.
 - Character/rig layers: puppet pins, bones, inverse kinematics, deformation meshes.
 

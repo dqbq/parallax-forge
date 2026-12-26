@@ -1,0 +1,634 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "name": "Parallax Forge \u2014 Camera Rig Harbor v0.4"
+  },
+  "render": {
+    "width": 1280,
+    "height": 720,
+    "fps": {
+      "numerator": 24,
+      "denominator": 1
+    },
+    "frame_start": 0,
+    "frame_end": 95,
+    "background": [
+      0.012,
+      0.025,
+      0.065,
+      1.0
+    ]
+  },
+  "camera": {
+    "position": [
+      0,
+      0,
+      0
+    ],
+    "focal_length": 1800,
+    "rotation_deg": 0,
+    "keyframes": [
+      {
+        "frame": 0,
+        "position": [
+          -70,
+          0,
+          0
+        ],
+        "focal_length": 1720,
+        "rotation_deg": 1.2,
+        "interpolation": "smooth"
+      },
+      {
+        "frame": 48,
+        "position": [
+          0,
+          -10,
+          0
+        ],
+        "focal_length": 1900,
+        "rotation_deg": 0,
+        "interpolation": "smooth"
+      },
+      {
+        "frame": 95,
+        "position": [
+          70,
+          0,
+          0
+        ],
+        "focal_length": 1720,
+        "rotation_deg": -1.2,
+        "interpolation": "smooth"
+      }
+    ]
+  },
+  "layers": [
+    {
+      "id": "far-rig",
+      "name": "Distant atmosphere rig",
+      "kind": "group",
+      "position": [
+        0,
+        0,
+        -620
+      ],
+      "size": [
+        1,
+        1
+      ],
+      "scale": [
+        1,
+        1
+      ],
+      "rotation_deg": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "city-rig",
+      "name": "City depth group",
+      "kind": "group",
+      "parent_id": "far-rig",
+      "position": [
+        0,
+        0,
+        150
+      ],
+      "size": [
+        1,
+        1
+      ],
+      "scale": [
+        1,
+        1
+      ],
+      "rotation_deg": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 0.96
+    },
+    {
+      "id": "moon-aura",
+      "name": "Moon glow plate",
+      "parent_id": "city-rig",
+      "position": [
+        430,
+        -205,
+        -250
+      ],
+      "size": [
+        250,
+        250
+      ],
+      "shape": "ellipse",
+      "texture": "assets/moon_glow.png",
+      "color": [
+        1,
+        1,
+        1,
+        0.75
+      ],
+      "opacity": 0.9,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            470,
+            -205,
+            -250
+          ],
+          "scale": [
+            0.92,
+            0.92
+          ],
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 95,
+          "position": [
+            390,
+            -205,
+            -250
+          ],
+          "scale": [
+            1.08,
+            1.08
+          ],
+          "interpolation": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "city-plate",
+      "name": "Textured harbor skyline",
+      "parent_id": "city-rig",
+      "position": [
+        0,
+        58,
+        0
+      ],
+      "size": [
+        1770,
+        600
+      ],
+      "texture": "assets/harbor_city.png",
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 1,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            -20,
+            58,
+            0
+          ],
+          "interpolation": "linear"
+        },
+        {
+          "frame": 95,
+          "position": [
+            20,
+            58,
+            0
+          ],
+          "interpolation": "linear"
+        }
+      ]
+    },
+    {
+      "id": "water-rig",
+      "name": "Water and boat rig",
+      "kind": "group",
+      "position": [
+        0,
+        0,
+        -135
+      ],
+      "size": [
+        1,
+        1
+      ],
+      "scale": [
+        1,
+        1
+      ],
+      "rotation_deg": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "water-plate",
+      "name": "Textured water surface",
+      "parent_id": "water-rig",
+      "position": [
+        0,
+        284,
+        0
+      ],
+      "size": [
+        1900,
+        430
+      ],
+      "texture": "assets/water_waves.png",
+      "color": [
+        0.9,
+        1,
+        1,
+        1
+      ],
+      "opacity": 0.98,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            -32,
+            284,
+            0
+          ],
+          "scale": [
+            1.02,
+            1
+          ],
+          "interpolation": "linear"
+        },
+        {
+          "frame": 95,
+          "position": [
+            32,
+            284,
+            0
+          ],
+          "scale": [
+            1.02,
+            1
+          ],
+          "interpolation": "linear"
+        }
+      ]
+    },
+    {
+      "id": "boat-shadow",
+      "name": "Boat reflection",
+      "parent_id": "water-rig",
+      "position": [
+        -390,
+        330,
+        115
+      ],
+      "size": [
+        250,
+        20
+      ],
+      "shape": "ellipse",
+      "color": [
+        0.06,
+        0.28,
+        0.36,
+        0.5
+      ],
+      "opacity": 0.75,
+      "keyframes": [
+        {
+          "frame": 0,
+          "scale": [
+            0.85,
+            1
+          ],
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 95,
+          "scale": [
+            1.15,
+            1
+          ],
+          "interpolation": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "boat-rig",
+      "name": "Sailboat animation rig",
+      "kind": "group",
+      "parent_id": "water-rig",
+      "position": [
+        -390,
+        155,
+        215
+      ],
+      "size": [
+        1,
+        1
+      ],
+      "scale": [
+        1,
+        1
+      ],
+      "rotation_deg": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 1,
+      "keyframes": [
+        {
+          "frame": 0,
+          "position": [
+            -390,
+            155,
+            215
+          ],
+          "rotation_deg": -2.5,
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 48,
+          "position": [
+            0,
+            140,
+            215
+          ],
+          "rotation_deg": 1.8,
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 95,
+          "position": [
+            390,
+            155,
+            215
+          ],
+          "rotation_deg": -1.5,
+          "interpolation": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "sailboat",
+      "name": "Animated four-cell sailboat sprite",
+      "parent_id": "boat-rig",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "texture": "assets/sailboat_atlas.png",
+      "uv_rect": [
+        0,
+        0,
+        0.25,
+        1
+      ],
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 1,
+      "keyframes": [
+        {
+          "frame": 0,
+          "uv_rect": [
+            0,
+            0,
+            0.25,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 8,
+          "uv_rect": [
+            0.25,
+            0,
+            0.5,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 16,
+          "uv_rect": [
+            0.5,
+            0,
+            0.75,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 24,
+          "uv_rect": [
+            0.75,
+            0,
+            1,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 32,
+          "uv_rect": [
+            0,
+            0,
+            0.25,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 40,
+          "uv_rect": [
+            0.25,
+            0,
+            0.5,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 48,
+          "uv_rect": [
+            0.5,
+            0,
+            0.75,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 56,
+          "uv_rect": [
+            0.75,
+            0,
+            1,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 64,
+          "uv_rect": [
+            0,
+            0,
+            0.25,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 72,
+          "uv_rect": [
+            0.25,
+            0,
+            0.5,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 80,
+          "uv_rect": [
+            0.5,
+            0,
+            0.75,
+            1
+          ],
+          "interpolation": "step"
+        },
+        {
+          "frame": 88,
+          "uv_rect": [
+            0.75,
+            0,
+            1,
+            1
+          ],
+          "interpolation": "step"
+        }
+      ]
+    },
+    {
+      "id": "beacon-rig",
+      "name": "Foreground beacon group",
+      "kind": "group",
+      "position": [
+        0,
+        0,
+        55
+      ],
+      "size": [
+        1,
+        1
+      ],
+      "scale": [
+        1,
+        1
+      ],
+      "rotation_deg": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "opacity": 0.8
+    },
+    {
+      "id": "beacon-core",
+      "name": "Animated harbor beacon",
+      "parent_id": "beacon-rig",
+      "position": [
+        -475,
+        105,
+        40
+      ],
+      "size": [
+        22,
+        22
+      ],
+      "shape": "ellipse",
+      "color": [
+        1,
+        0.46,
+        0.13,
+        1
+      ],
+      "opacity": 0.55,
+      "keyframes": [
+        {
+          "frame": 0,
+          "scale": [
+            0.75,
+            0.75
+          ],
+          "opacity": 0.4,
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 24,
+          "scale": [
+            1.6,
+            1.6
+          ],
+          "opacity": 1,
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 48,
+          "scale": [
+            0.75,
+            0.75
+          ],
+          "opacity": 0.4,
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 72,
+          "scale": [
+            1.6,
+            1.6
+          ],
+          "opacity": 1,
+          "interpolation": "smooth"
+        },
+        {
+          "frame": 95,
+          "scale": [
+            0.75,
+            0.75
+          ],
+          "opacity": 0.4,
+          "interpolation": "smooth"
+        }
+      ]
+    }
+  ]
+}

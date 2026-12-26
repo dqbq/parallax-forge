@@ -4,7 +4,7 @@ mod scene;
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use render::{AssetStore, CpuRenderer, GpuRenderer};
-use scene::Scene;
+use scene::{LayerKind, Scene};
 use serde::Serialize;
 use std::{
     fs::{self, File},
@@ -33,6 +33,17 @@ enum Commands {
     Validate {
         #[arg(long)]
         scene: PathBuf,
+        /// Print a machine-readable JSON result.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect scene graph nodes and their evaluated screen transforms.
+    Inspect {
+        #[arg(long)]
+        scene: PathBuf,
+        /// Frame number used to evaluate animated transforms.
+        #[arg(long)]
+        frame: Option<u64>,
         /// Print a machine-readable JSON result.
         #[arg(long)]
         json: bool,
@@ -133,6 +144,7 @@ fn run() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Validate { scene, json } => validate_command(&scene, json),
+        Commands::Inspect { scene, frame, json } => inspect_command(&scene, frame, json),
         Commands::Capabilities { json } => capabilities_command(json),
         Commands::Plan {
             scene,
@@ -165,7 +177,7 @@ fn shape_counts(scene_data: &Scene) -> serde_json::Map<String, serde_json::Value
     counts.insert("rectangle".to_string(), serde_json::json!(0));
     counts.insert("ellipse".to_string(), serde_json::json!(0));
     counts.insert("rounded_rectangle".to_string(), serde_json::json!(0));
-    for layer in &scene_data.layers {
+    for layer in scene_data.layers.iter().filter(|layer| layer.kind == LayerKind::Layer) {
         let key = match layer.shape {
             crate::scene::LayerShape::Rectangle => "rectangle",
             crate::scene::LayerShape::Ellipse => "ellipse",
@@ -225,6 +237,73 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
     Ok(())
 }
 
+fn inspect_command(path: &Path, frame_override: Option<u64>, json: bool) -> Result<()> {
+    let scene = load_scene(path)?;
+    let assets = AssetStore::load_for_scene(path, &scene)?;
+    let evaluator = scene.compile()?;
+    let frame = frame_override.unwrap_or(scene.render.frame_start);
+    if frame < scene.render.frame_start || frame > scene.render.frame_end {
+        bail!("inspect frame {frame} is outside scene range {}..{}", scene.render.frame_start, scene.render.frame_end);
+    }
+    let evaluated = evaluator.evaluate(frame, &assets)?;
+    let mut child_counts = std::collections::HashMap::<&str, usize>::new();
+    for layer in &scene.layers {
+        if let Some(parent) = layer.parent_id.as_deref() {
+            *child_counts.entry(parent).or_default() += 1;
+        }
+    }
+    let nodes: Vec<serde_json::Value> = scene.layers.iter().map(|layer| {
+        serde_json::json!({
+            "id": layer.id,
+            "name": layer.name,
+            "kind": match layer.kind { LayerKind::Layer => "layer", LayerKind::Group => "group" },
+            "parent_id": layer.parent_id,
+            "child_count": child_counts.get(layer.id.as_str()).copied().unwrap_or(0),
+            "visible": layer.visible,
+            "texture": layer.texture,
+            "keyframe_count": layer.keyframes.len()
+        })
+    }).collect();
+    let evaluated_nodes: Vec<serde_json::Value> = evaluated.iter().map(|layer| {
+        serde_json::json!({
+            "id": layer.id,
+            "world_z": layer.z,
+            "screen_center": layer.center,
+            "screen_half_size": layer.half_size,
+            "screen_rotation_radians": layer.rotation_radians
+        })
+    }).collect();
+    let group_count = scene.layers.iter().filter(|layer| layer.kind == LayerKind::Group).count();
+    let report = serde_json::json!({
+        "engine": "Parallax Forge",
+        "engine_version": env!("CARGO_PKG_VERSION"),
+        "project": scene.project.name,
+        "frame": frame,
+        "graph": {
+            "node_count": scene.layers.len(),
+            "group_count": group_count,
+            "renderable_node_count": scene.layers.len() - group_count,
+            "animated_camera_keyframes": scene.camera.keyframes.len(),
+            "nodes": nodes
+        },
+        "evaluated_render_layers": evaluated_nodes
+    });
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!("Scene graph: '{}' at frame {}", scene.project.name, frame);
+        println!("{} nodes | {} groups | {} renderable nodes | {} camera keyframes",
+            scene.layers.len(), group_count, scene.layers.len() - group_count, scene.camera.keyframes.len());
+        for layer in &scene.layers {
+            let kind = if layer.kind == LayerKind::Group { "GROUP" } else { "LAYER" };
+            let parent = layer.parent_id.as_deref().unwrap_or("<root>");
+            println!("  [{kind}] {} <- {} ({} keyframes)", layer.id, parent, layer.keyframes.len());
+        }
+        println!("Evaluated visible render layers: {}", evaluated.len());
+    }
+    Ok(())
+}
+
 fn capabilities_command(json: bool) -> Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
@@ -251,6 +330,12 @@ fn capabilities_command(json: bool) -> Result<()> {
                 "gpu_api": "wgpu",
                 "adapters": reports,
                 "cpu_fallback": true,
+                "scene_graph": [
+                    "parent_child_transforms",
+                    "non_rendering_groups",
+                    "inherited_visibility_opacity"
+                ],
+                "camera_animation": ["position", "rotation_deg", "focal_length"],
                 "shape_primitives": ["rectangle", "ellipse", "rounded_rectangle"],
                 "texture_formats": ["png-rgba8", "png-rgb8", "png-grayscale"],
                 "output": ["png-sequence"]
@@ -276,6 +361,8 @@ fn capabilities_command(json: bool) -> Result<()> {
             }
         }
         println!("CPU fallback: available");
+        println!("Scene graph: parent-child transforms, groups, inherited visibility and opacity");
+        println!("Camera animation: position, rotation, focal length");
         println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
         println!("Image assets: PNG textures, bilinear filtering, sprite-sheet UV crops");
         println!("Current output: numbered PNG sequence");
@@ -362,6 +449,7 @@ fn render_command(
 ) -> Result<()> {
     let scene = load_scene(scene_path)?;
     let assets = AssetStore::load_for_scene(scene_path, &scene)?;
+    let evaluator = scene.compile()?;
     let start = start_override.unwrap_or(scene.render.frame_start);
     let end = end_override.unwrap_or(scene.render.frame_end);
     if start > end {
@@ -405,7 +493,7 @@ fn render_command(
     let mut completed = 0_u64;
 
     for frame_number in start..=end {
-        let evaluated = scene.evaluate(frame_number, &assets)?;
+        let evaluated = evaluator.evaluate(frame_number, &assets)?;
         let background = scene.render.background;
         let gpu_result = if let Some(renderer) = gpu.as_mut() {
             Some(renderer.render(

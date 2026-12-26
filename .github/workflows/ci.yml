@@ -53,15 +53,15 @@ jobs:
           test -f out/smoke/frame_000001.png
           test -f out/smoke/render_manifest.json
           cat out/smoke/render_manifest.json
-      - name: Render demo (texture parallax scene, CPU) and encode MP4
+      - name: Render demo (camera rig scene, CPU) and encode MP4
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           set -euo pipefail
           target/release/parallax-forge validate \
-            --scene examples/demo_texture_parallax.json --json
+            --scene examples/demo_camera_rig.json --json
           target/release/parallax-forge render \
-            --scene examples/demo_texture_parallax.json \
+            --scene examples/demo_camera_rig.json \
             --output out/demo \
             --backend cpu
           test -f out/demo/frame_000095.png

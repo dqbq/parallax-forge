@@ -3,9 +3,9 @@
 A headless, agent-first 2.5D animation and rendering engine starter written in Rust.
 There is no editor, window, GUI, or display-server requirement.
 
-> **Status:** v0.3 engineering increment, not yet a finished studio renderer.
-> It validates strict JSON scenes and renders animated vector layers and PNG image textures,
-> including sprite-sheet UV animation, with a wgpu GPU backend or a tiled Rayon-parallel CPU fallback.
+> **Status:** v0.4 engineering increment, not yet a finished studio renderer.
+> It validates strict JSON scenes and renders animated vector/image layers, sprite-sheet UV animation,
+> hierarchical parent/group transforms and animated 2.5D cameras using wgpu or a tiled CPU fallback.
 
 ## Design goals
 
@@ -19,6 +19,9 @@ There is no editor, window, GUI, or display-server requirement.
 - Vector primitives: rectangles, ellipses, and rounded rectangles.
 - Image assets: PNG decoding, linear-light bilinear CPU sampling, sRGB GPU textures, and cached GPU uploads.
 - Sprite animation: normalized UV crop rectangles can be keyed and stepped through texture atlases.
+- Scene graph: parent-child position/scale/rotation inheritance, non-rendering groups, inherited visibility and opacity.
+- Camera animation: frame-keyed position, roll and focal length.
+- Agent inspection: `inspect --json` reports scene nodes and evaluated screen transforms.
 - CPU fallback acceleration: 32x32 spatial bins reduce per-pixel layer tests in dense scenes.
 
 ## Build
@@ -26,6 +29,7 @@ There is no editor, window, GUI, or display-server requirement.
 Rust 1.87 or newer is required by the selected dependency set.
 
 ```bash
+cargo test
 cargo build --release
 ```
 
@@ -37,6 +41,10 @@ The executable is at `target/release/parallax-forge` (Windows: `parallax-forge.e
 # Validate scene structure and decode every referenced image asset
 parallax-forge validate --scene examples/first_scene.json --json
 parallax-forge validate --scene examples/demo_texture_parallax.json --json
+parallax-forge validate --scene examples/demo_camera_rig.json --json
+
+# Inspect the graph and evaluated screen transforms at a frame
+parallax-forge inspect --scene examples/demo_camera_rig.json --frame 48 --json
 
 # Detect adapters and report rendering capabilities
 parallax-forge capabilities --json
@@ -46,8 +54,8 @@ parallax-forge plan --scene examples/demo_texture_parallax.json --backend auto -
 
 # Render all frames; hardware GPU first, CPU fallback automatically
 parallax-forge render \
-  --scene examples/demo_texture_parallax.json \
-  --output ./out/texture-harbor \
+  --scene examples/demo_camera_rig.json \
+  --output ./out/camera-rig-harbor \
   --backend auto
 
 # Force software rendering
@@ -69,7 +77,12 @@ Set `RUST_LOG=debug` for detailed logs.
 - `render.background`: linear RGBA values in `[0, 1]`.
 - `camera.position`: world-space camera position.
 - `camera.focal_length`: perspective focal length; large values approach orthographic projection.
-- `layers`: ordered by evaluated Z (low Z first/farther away, high Z last/closer to camera).
+- `camera.rotation_deg`: camera roll in degrees.
+- `camera.keyframes`: optional animated `position`, `rotation_deg` and `focal_length` values.
+- `layers[].parent_id`: optional ID of a parent node. Position/scale/rotation are local to the parent.
+- `layers[].kind`: `layer` (default) or `group`; groups transform and organize children without drawing.
+- Parent transforms propagate scale, rotation, position, opacity and visibility to descendants.
+- `layers`: renderable nodes are ordered by evaluated world Z (low Z first/farther away, high Z last/closer to camera).
 - `layers[].shape`: `rectangle` (default), `ellipse`, or `rounded_rectangle`.
 - `layers[].corner_radius`: rounded-rectangle radius from 0 to 1.
 - `layers[].texture`: optional PNG filename relative to the scene JSON file. Absolute paths and parent-directory traversal are rejected; canonicalized assets must remain inside the scene directory.
@@ -77,11 +90,12 @@ Set `RUST_LOG=debug` for detailed logs.
 - `keyframes[].uv_rect`: animates a sprite crop. Use `"interpolation": "step"` for discrete atlas frames.
 - `keyframes`: frame-numbered transform/opacity/sprite keys. Interpolation is `linear`, `smooth`, or `step`.
 
-The current v0.3 asset importer supports PNG inputs and normalizes supported palette, RGB, RGBA and grayscale forms to RGBA8. It does not yet import JPEG, TIFF, EXR, video, SVG or vector paths. Images are treated as sRGB (embedded ICC/gAMA profile interpretation is not implemented); they are sampled in linear light by the CPU renderer and sampled from sRGB textures by the GPU renderer. Texture GPU resources are cached for the lifetime of a render job; a production LRU/VRAM budget is still needed.
+The v0.4 engine retains the v0.3 PNG asset importer, which normalizes supported palette, RGB, RGBA and grayscale forms to RGBA8. It does not yet import JPEG, TIFF, EXR, video, SVG or vector paths. Images are treated as sRGB (embedded ICC/gAMA profile interpretation is not implemented); they are sampled in linear light by the CPU renderer and sampled from sRGB textures by the GPU renderer. Texture GPU resources are cached for the lifetime of a render job; a production LRU/VRAM budget is still needed.
 
-See [`docs/RELEASE_NOTES_v0.3.md`](docs/RELEASE_NOTES_v0.3.md) for this increment's change notes. See [`examples/first_scene.json`](examples/first_scene.json) for a legacy-compatible baseline,
+See [`docs/RELEASE_NOTES_v0.4.md`](docs/RELEASE_NOTES_v0.4.md) for this increment's change notes. See [`examples/first_scene.json`](examples/first_scene.json) for a legacy-compatible baseline,
 [`examples/demo_neon_harbor.json`](examples/demo_neon_harbor.json) for dense vector primitives,
-and [`examples/demo_texture_parallax.json`](examples/demo_texture_parallax.json) for texture plates and sprite-sheet animation.
+[`examples/demo_texture_parallax.json`](examples/demo_texture_parallax.json) for texture plates and sprite-sheet animation,
+and [`examples/demo_camera_rig.json`](examples/demo_camera_rig.json) for parent groups and animated camera movement.
 
 ### Demo preview
 
@@ -90,14 +104,17 @@ A reference preview is included in [`demo/`](demo/):
 - `texture_harbor_preview.gif` — animated textured harbor with a four-cell sailboat atlas.
 - `texture_harbor_still.png` — representative still.
 - `texture_harbor_storyboard.png` — four sampled frames.
+- `camera_rig_harbor_preview.gif` — parented harbor scene with a moving/rolling camera.
+- `camera_rig_harbor_still.png` and `camera_rig_harbor_storyboard.png` — representative v0.4 frames.
 
-The preview was generated with `tools/render_reference_preview.py` using Pillow. It is **not output from the Rust executable** and does not prove GPU/CPU parity. After building the engine, render the same scene using the command above and compare the output against the reference.
+The v0.3 preview uses `tools/render_reference_preview.py`; the v0.4 preview uses `tools/render_reference_v04.py`. Both are independent Pillow reference renderers. They are **not output from the Rust executable** and do not prove GPU/CPU parity. After building the engine, render the same scene using the command above and compare the output against the reference.
 
 Regenerate the preview with:
 
 ```bash
 python -m pip install Pillow
 python tools/render_reference_preview.py --scene examples/demo_texture_parallax.json --output demo
+python tools/render_reference_v04.py --scene examples/demo_camera_rig.json --output demo
 ```
 
 ## Important single-binary reality
@@ -115,9 +132,10 @@ the roadmap.
 ## Current limitations
 
 Not production-ready for client finals. Current support includes vector primitives, PNG textures,
-sprite-sheet UV crops/keyframes, 2.5D perspective scaling, Z sorting, rotation, opacity, PNG8 output,
+sprite-sheet UV crops/keyframes, parent-child 2.5D transforms, non-rendering group nodes,
+animated camera position/roll/focal length, Z sorting, inherited opacity/visibility, PNG8 output,
 and basic logs/manifests. It does not yet support image/video sequence decoding, JPEG/TIFF/EXR,
-parent-child scene graphs, animated cameras, audio, masks/mattes, vector paths, 3D meshes, motion blur,
+nested composition assets, constraints, audio, masks/mattes, vector paths, 3D meshes, motion blur,
 depth of field, compositing graphs, ACES/OCIO, distributed rendering, or MP4/ProRes delivery.
 GPU textures are currently drawn as per-layer draw calls; texture batching, mipmap generation,
 streaming, memory budgeting and eviction are future optimization work.
