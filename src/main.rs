@@ -472,8 +472,12 @@ fn capabilities_command(json: bool) -> Result<()> {
         println!("Camera animation: position, rotation, focal length");
         println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
         println!("Image assets: PNG textures, bilinear filtering, sprite-sheet UV crops");
-        println!("Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping");
-        println!("Post effects: exposure, contrast, saturation, Gaussian blur, bloom (shared CPU post stage)");
+        println!(
+            "Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping"
+        );
+        println!(
+            "Post effects: exposure, contrast, saturation, Gaussian blur, bloom (shared CPU post stage)"
+        );
         println!("Current output: numbered PNG sequence");
     }
     Ok(())
@@ -650,7 +654,8 @@ fn render_command(
             }
         };
 
-        frame_graph.execute(scene.render.width, scene.render.height, &mut rgba)
+        frame_graph
+            .execute(scene.render.width, scene.render.height, &mut rgba)
             .with_context(|| format!("post-processing failed on frame {frame_number}"))?;
 
         let frame_path = output_dir.join(format!("frame_{frame_number:06}.png"));
@@ -700,7 +705,8 @@ fn render_command(
         blend_modes: compositing_counts(&scene)["blend_modes"].clone(),
         post_process_passes: frame_graph.pass_count(),
         post_process_backend: "cpu_shared_post_stage",
-        post_process_peak_bytes: frame_graph.estimated_peak_bytes(scene.render.width, scene.render.height),
+        post_process_peak_bytes: frame_graph
+            .estimated_peak_bytes(scene.render.width, scene.render.height),
         post_process: post_process_report(&scene),
     };
     write_json_atomic(&output_dir.join("render_manifest.json"), &manifest)?;

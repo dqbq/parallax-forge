@@ -31,7 +31,11 @@ pub enum PostEffect {
     /// Separable Gaussian blur. Radius is in output pixels, 1..=32.
     GaussianBlur { radius: u8 },
     /// Highlight extraction, Gaussian spread, and additive composite.
-    Bloom { threshold: f32, radius: u8, intensity: f32 },
+    Bloom {
+        threshold: f32,
+        radius: u8,
+        intensity: f32,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -296,7 +300,11 @@ impl Scene {
                         bail!("post_process[{index}].radius must be inside 1..=32");
                     }
                 }
-                PostEffect::Bloom { threshold, radius, intensity } => {
+                PostEffect::Bloom {
+                    threshold,
+                    radius,
+                    intensity,
+                } => {
                     if !threshold.is_finite() || !(0.0..=1.0).contains(threshold) {
                         bail!("post_process[{index}].threshold must be finite and inside 0..=1");
                     }
@@ -1025,16 +1033,21 @@ mod tests {
 
     #[test]
     fn vfx_demo_validates_ordered_post_process_effects() {
-        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_vfx_harbor.json")).unwrap();
+        let scene: Scene =
+            serde_json::from_str(include_str!("../examples/demo_vfx_harbor.json")).unwrap();
         scene.validate().unwrap();
         assert_eq!(scene.post_process.len(), 5);
-        assert!(matches!(&scene.post_process[0], PostEffect::Exposure { .. }));
+        assert!(matches!(
+            &scene.post_process[0],
+            PostEffect::Exposure { .. }
+        ));
         assert!(matches!(&scene.post_process[4], PostEffect::Bloom { .. }));
     }
 
     #[test]
     fn post_process_effect_values_are_bounded() {
-        let mut scene: Scene = serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
+        let mut scene: Scene =
+            serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
         scene.post_process.push(PostEffect::Exposure { stops: 9.0 });
         assert!(scene.validate().unwrap_err().to_string().contains("-8..=8"));
     }
