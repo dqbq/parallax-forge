@@ -3,7 +3,7 @@ mod scene;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use render::{AssetStore, CpuRenderer, GpuRenderer};
+use render::{AssetStore, CpuRenderer, FrameGraph, GpuRenderer};
 use scene::{LayerKind, Scene};
 use serde::Serialize;
 use std::{
@@ -125,6 +125,10 @@ struct RenderManifest {
     masked_layers: usize,
     clipped_layers: usize,
     blend_modes: serde_json::Value,
+    post_process_passes: usize,
+    post_process_backend: &'static str,
+    post_process_peak_bytes: u64,
+    post_process: serde_json::Value,
 }
 
 fn main() {
@@ -236,6 +240,17 @@ fn compositing_counts(scene_data: &Scene) -> serde_json::Value {
     })
 }
 
+fn post_process_report(scene_data: &Scene) -> serde_json::Value {
+    let effects: Vec<serde_json::Value> = scene_data.post_process.iter().map(|effect| match effect {
+        scene::PostEffect::Exposure { stops } => serde_json::json!({"type":"exposure", "stops":stops}),
+        scene::PostEffect::Contrast { amount } => serde_json::json!({"type":"contrast", "amount":amount}),
+        scene::PostEffect::Saturation { amount } => serde_json::json!({"type":"saturation", "amount":amount}),
+        scene::PostEffect::GaussianBlur { radius } => serde_json::json!({"type":"gaussian_blur", "radius":radius}),
+        scene::PostEffect::Bloom { threshold, radius, intensity } => serde_json::json!({"type":"bloom", "threshold":threshold, "radius":radius, "intensity":intensity}),
+    }).collect();
+    serde_json::json!({"pass_count": effects.len(), "execution_backend": "cpu_shared_post_stage", "effects": effects})
+}
+
 fn validate_command(path: &Path, json: bool) -> Result<()> {
     let scene = load_scene(path)?;
     let assets = AssetStore::load_for_scene(path, &scene)?;
@@ -254,7 +269,8 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
                 "shape_primitives": shape_counts(&scene),
                 "texture_assets": assets.texture_count(),
                 "texture_bytes_decoded": assets.decoded_bytes(),
-                "compositing": compositing_counts(&scene)
+                "compositing": compositing_counts(&scene),
+                "post_process": post_process_report(&scene)
             })
         );
     } else {
@@ -279,6 +295,7 @@ fn validate_command(path: &Path, json: bool) -> Result<()> {
             assets.decoded_bytes()
         );
         println!("Compositing: {}", compositing_counts(&scene));
+        println!("Post-processing: {} pass(es)", scene.post_process.len());
     }
     Ok(())
 }
@@ -346,7 +363,8 @@ fn inspect_command(path: &Path, frame_override: Option<u64>, json: bool) -> Resu
             "animated_camera_keyframes": scene.camera.keyframes.len(),
             "nodes": nodes
         },
-        "evaluated_render_layers": evaluated_nodes
+        "evaluated_render_layers": evaluated_nodes,
+        "post_process": post_process_report(&scene)
     });
     if json {
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -417,6 +435,16 @@ fn capabilities_command(json: bool) -> Result<()> {
                     "mask_channels": ["alpha", "luma", "red"],
                     "local_clip_rect": true
                 },
+                "post_process": {
+                    "effects": [
+                        "exposure",
+                        "contrast",
+                        "saturation",
+                        "gaussian_blur",
+                        "bloom"
+                    ],
+                    "execution_backend": "cpu_shared_post_stage"
+                },
                 "output": ["png-sequence"]
             })
         );
@@ -444,9 +472,8 @@ fn capabilities_command(json: bool) -> Result<()> {
         println!("Camera animation: position, rotation, focal length");
         println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
         println!("Image assets: PNG textures, bilinear filtering, sprite-sheet UV crops");
-        println!(
-            "Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping"
-        );
+        println!("Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping");
+        println!("Post effects: exposure, contrast, saturation, Gaussian blur, bloom (shared CPU post stage)");
         println!("Current output: numbered PNG sequence");
     }
     Ok(())
@@ -461,6 +488,7 @@ fn plan_command(
 ) -> Result<()> {
     let scene = load_scene(scene_path)?;
     let assets = AssetStore::load_for_scene(scene_path, &scene)?;
+    let frame_graph = FrameGraph::compile(&scene.post_process);
     let start = start_override.unwrap_or(scene.render.frame_start);
     let end = end_override.unwrap_or(scene.render.frame_end);
     if start > end {
@@ -505,6 +533,9 @@ fn plan_command(
         "texture_asset_count": assets.texture_count(),
         "texture_bytes_decoded": assets.decoded_bytes(),
         "compositing": compositing_counts(&scene),
+        "post_process": post_process_report(&scene),
+        "post_process_backend": "cpu_shared_post_stage_after_gpu_or_cpu_raster",
+        "post_process_peak_bytes_estimate": frame_graph.estimated_peak_bytes(scene.render.width, scene.render.height),
         "pixels_per_frame": pixels_per_frame,
         "rgba8_bytes_per_frame_uncompressed": rgba8_bytes_per_frame,
         "sequence_bytes_uncompressed_estimate": total_uncompressed_rgba8_bytes,
@@ -533,6 +564,7 @@ fn render_command(
     let scene = load_scene(scene_path)?;
     let assets = AssetStore::load_for_scene(scene_path, &scene)?;
     let evaluator = scene.compile()?;
+    let frame_graph = FrameGraph::compile(&scene.post_process);
     let start = start_override.unwrap_or(scene.render.frame_start);
     let end = end_override.unwrap_or(scene.render.frame_end);
     if start > end {
@@ -588,7 +620,7 @@ fn render_command(
         } else {
             None
         };
-        let rgba = match gpu_result {
+        let mut rgba = match gpu_result {
             Some(Ok(pixels)) => pixels,
             Some(Err(error)) if matches!(requested_backend, BackendArg::Auto) => {
                 warn!(frame = frame_number, error = %error, "GPU frame failed; switching this and remaining frames to CPU");
@@ -617,6 +649,9 @@ fn render_command(
                 )
             }
         };
+
+        frame_graph.execute(scene.render.width, scene.render.height, &mut rgba)
+            .with_context(|| format!("post-processing failed on frame {frame_number}"))?;
 
         let frame_path = output_dir.join(format!("frame_{frame_number:06}.png"));
         write_png_atomic(&frame_path, scene.render.width, scene.render.height, &rgba)?;
@@ -663,6 +698,10 @@ fn render_command(
             .filter(|layer| layer.clip_rect.is_some())
             .count(),
         blend_modes: compositing_counts(&scene)["blend_modes"].clone(),
+        post_process_passes: frame_graph.pass_count(),
+        post_process_backend: "cpu_shared_post_stage",
+        post_process_peak_bytes: frame_graph.estimated_peak_bytes(scene.render.width, scene.render.height),
+        post_process: post_process_report(&scene),
     };
     write_json_atomic(&output_dir.join("render_manifest.json"), &manifest)?;
     println!("{}", serde_json::to_string_pretty(&manifest)?);

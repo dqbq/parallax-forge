@@ -1,9 +1,11 @@
 mod assets;
 mod cpu;
+mod frame_graph;
 mod gpu;
 
 pub use assets::{AssetStore, TextureAsset};
 pub use cpu::CpuRenderer;
+pub use frame_graph::FrameGraph;
 pub use gpu::GpuRenderer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

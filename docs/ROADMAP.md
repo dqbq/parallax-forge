@@ -9,7 +9,6 @@
 - [x] 2.5D camera perspective, Z ordering, rotation, opacity.
 - [x] wgpu off-screen GPU pass and CPU software fallback.
 - [x] PNG image sequence output, atomic frame writes, render manifest.
-- [x] PNG texture assets, CPU bilinear sampling, cached GPU texture uploads, sprite-sheet UV keyframes.
 - [ ] Compile and run CI on Linux, Windows, and macOS; add GPU/CPU render smoke tests.
 - [ ] Golden-image tests and tolerance-based GPU/CPU parity tests.
 - [ ] Crash-resume ledger, cancellation, disk-space checks, resource budgets.
@@ -18,15 +17,12 @@
 
 - Asset registry with stable content hashes, immutable source files, metadata, color-space tags,
   relinking rules, and dependency manifests.
-- Image assets: JPEG, TIFF, OpenEXR, texture atlas mipmaps, video plates/proxies and image sequences.
-- [x] First PNG asset importer and animated normalized UV atlas crops (v0.3); production formats remain planned.
-- [x] Scene graph parent transforms and animated 2.5D camera (v0.4); nested compositions remain planned.
+- Image assets: PNG, JPEG, TIFF, OpenEXR; texture atlases and mipmaps.
 - Video plates and proxies with explicit frame-rate/timecode handling.
 - 2.5D planes/sprites with anchor points, pivots, crop/trim, nine-slice, parenting, constraints,
   camera-relative parallax, depth maps, and layered camera rigs.
-- Vector paths, text/glyph shaping, SVG import, rendered-layer alpha mattes and track mattes.
-- [x] Parent-child scene graph transforms, non-rendering groups, inherited visibility/opacity (v0.4).
-- [ ] Nested compositions/precomps, reusable composition instances, constraints and stable edit IDs.
+- Vector paths, text/glyph shaping, SVG import, masks, alpha mattes, track mattes.
+- Scene graph IDs stable across edits; layers, groups, nested compositions, precomps.
 - Schema migrations and generated JSON Schema for agent validation.
 
 ## 2. Animation and simulation
@@ -34,17 +30,14 @@
 - Typed animatable properties, expressions, procedural curves, graph-based modifiers.
 - Hermite/Bezier easing, hold/linear/smooth, overshoot controls, markers, events, retiming.
 - Deterministic particle systems, emitters, forces, attractors, turbulence, trails.
-- [x] 2.5D camera animation for position, roll and focal length (v0.4).
-- [ ] Camera shake, parallax rigs, lens/framing controls, constraints and camera layers.
+- 2.5D camera animation, shake, parallax rigs, lens/framing controls.
 - Frame-exact deterministic simulation with checkpointable state and seed control.
 - Character/rig layers: puppet pins, bones, inverse kinematics, deformation meshes.
 
 ## 3. GPU rendering and compositing
 
-- [x] v0.5 compositing foundation: normal/add/multiply/screen blend modes, external PNG alpha/luma/red channel masks with inversion, and normalized layer-local clip rectangles.
 - GPU sprite/texture batching, bindless or descriptor indexing where supported, texture streaming.
-- [x] v0.3 baseline GPU texture cache and per-layer sampling; batching, mipmaps, streaming and LRU budgets remain planned.
-- Linear-light source sampling and premultiplied-source blend equations for the v0.5 supported blend subset; full alpha-convention specification, advanced blend modes and transfer functions remain planned.
+- Linear-light compositing; premultiplied-alpha policy; blend modes and transfer functions.
 - Render graph with explicit resource lifetimes, transient texture pooling, pass fusion, barriers.
 - Compute effects: Gaussian/bokeh blur, glow, bloom, chromatic aberration, distortion, displacement,
   color correction, gradients, noise, edge and stylization effects.

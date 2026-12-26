@@ -13,6 +13,25 @@ pub struct Scene {
     pub camera: Camera,
     #[serde(default)]
     pub layers: Vec<Layer>,
+    /// Ordered full-frame post-processing operations, evaluated after layer compositing.
+    #[serde(default)]
+    pub post_process: Vec<PostEffect>,
+}
+
+/// Ordered frame-level effects. Values operate in linear-light RGB.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PostEffect {
+    /// Multiply scene-linear RGB by 2^stops. Supported range: -8..=8.
+    Exposure { stops: f32 },
+    /// Contrast around 18% scene-linear gray. Supported range: 0..=4.
+    Contrast { amount: f32 },
+    /// Saturation relative to linear Rec.709 luma. Supported range: 0..=4.
+    Saturation { amount: f32 },
+    /// Separable Gaussian blur. Radius is in output pixels, 1..=32.
+    GaussianBlur { radius: u8 },
+    /// Highlight extraction, Gaussian spread, and additive composite.
+    Bloom { threshold: f32, radius: u8, intensity: f32 },
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -257,6 +276,39 @@ impl Scene {
         }
         ensure_finite(&self.render.background, "render.background")?;
         ensure_unit_range(&self.render.background, "render.background")?;
+        if self.post_process.len() > 32 {
+            bail!("post_process exceeds the safety limit of 32 frame effects");
+        }
+        for (index, effect) in self.post_process.iter().enumerate() {
+            match effect {
+                PostEffect::Exposure { stops } => {
+                    if !stops.is_finite() || !(-8.0..=8.0).contains(stops) {
+                        bail!("post_process[{index}].stops must be finite and inside -8..=8");
+                    }
+                }
+                PostEffect::Contrast { amount } | PostEffect::Saturation { amount } => {
+                    if !amount.is_finite() || !(0.0..=4.0).contains(amount) {
+                        bail!("post_process[{index}].amount must be finite and inside 0..=4");
+                    }
+                }
+                PostEffect::GaussianBlur { radius } => {
+                    if !(1..=32).contains(radius) {
+                        bail!("post_process[{index}].radius must be inside 1..=32");
+                    }
+                }
+                PostEffect::Bloom { threshold, radius, intensity } => {
+                    if !threshold.is_finite() || !(0.0..=1.0).contains(threshold) {
+                        bail!("post_process[{index}].threshold must be finite and inside 0..=1");
+                    }
+                    if !(1..=32).contains(radius) {
+                        bail!("post_process[{index}].radius must be inside 1..=32");
+                    }
+                    if !intensity.is_finite() || !(0.0..=4.0).contains(intensity) {
+                        bail!("post_process[{index}].intensity must be finite and inside 0..=4");
+                    }
+                }
+            }
+        }
         ensure_finite(&self.camera.position, "camera.position")?;
         if !self.camera.focal_length.is_finite() || self.camera.focal_length <= 0.0 {
             bail!("camera.focal_length must be finite and greater than zero");
@@ -969,6 +1021,22 @@ mod tests {
             sample_vec4(&keys, 10, [0.0, 0.0, 1.0, 1.0], |k| k.uv_rect),
             [0.75, 0.0, 1.0, 1.0]
         );
+    }
+
+    #[test]
+    fn vfx_demo_validates_ordered_post_process_effects() {
+        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_vfx_harbor.json")).unwrap();
+        scene.validate().unwrap();
+        assert_eq!(scene.post_process.len(), 5);
+        assert!(matches!(&scene.post_process[0], PostEffect::Exposure { .. }));
+        assert!(matches!(&scene.post_process[4], PostEffect::Bloom { .. }));
+    }
+
+    #[test]
+    fn post_process_effect_values_are_bounded() {
+        let mut scene: Scene = serde_json::from_str(include_str!("../examples/first_scene.json")).unwrap();
+        scene.post_process.push(PostEffect::Exposure { stops: 9.0 });
+        assert!(scene.validate().unwrap_err().to_string().contains("-8..=8"));
     }
 
     #[test]

@@ -3,9 +3,9 @@
 A headless, agent-first 2.5D animation and rendering engine starter written in Rust.
 There is no editor, window, GUI, or display-server requirement.
 
-> **Status:** v0.5 engineering increment, not yet a finished studio renderer.
+> **Status:** v0.6 engineering increment, not yet a finished studio renderer.
 > It validates strict JSON scenes and renders animated vector/image layers, sprite-sheet UV animation,
-> hierarchical parent/group transforms, animated 2.5D cameras, basic blend modes, image masks and local clipping using wgpu or a tiled CPU fallback.
+> hierarchical parent/group transforms, animated 2.5D cameras, basic blend modes, image masks and local clipping. The v0.6 ordered frame post stack runs after either wgpu or tiled CPU base rasterization.
 
 ## Design goals
 
@@ -23,6 +23,7 @@ There is no editor, window, GUI, or display-server requirement.
 - Camera animation: frame-keyed position, roll and focal length.
 - Agent inspection: `inspect --json` reports scene nodes and evaluated screen transforms.
 - Compositing foundations: normal, add, multiply and screen blend modes; alpha/luma/red texture masks; optional layer-local clip rectangles.
+- Frame-level post graph: ordered exposure, contrast, saturation, separable Gaussian blur and bloom operations in linear-light RGB. The v0.6 shared post stage currently runs on CPU after GPU or CPU rasterization to keep output semantics consistent.
 - CPU fallback acceleration: 32x32 spatial bins reduce per-pixel layer tests in dense scenes.
 
 ## Build
@@ -44,6 +45,7 @@ parallax-forge validate --scene examples/first_scene.json --json
 parallax-forge validate --scene examples/demo_texture_parallax.json --json
 parallax-forge validate --scene examples/demo_camera_rig.json --json
 parallax-forge validate --scene examples/demo_compositing_harbor.json --json
+parallax-forge validate --scene examples/demo_vfx_harbor.json --json
 
 # Inspect the graph and evaluated screen transforms at a frame
 parallax-forge inspect --scene examples/demo_camera_rig.json --frame 48 --json
@@ -54,6 +56,7 @@ parallax-forge capabilities --json
 # Make a dry-run plan: validates assets and estimates frame storage
 parallax-forge plan --scene examples/demo_texture_parallax.json --backend auto --json
 parallax-forge plan --scene examples/demo_compositing_harbor.json --backend auto --json
+parallax-forge plan --scene examples/demo_vfx_harbor.json --backend auto --json
 
 # Render all frames; hardware GPU first, CPU fallback automatically
 parallax-forge render \
@@ -95,13 +98,14 @@ Set `RUST_LOG=debug` for detailed logs.
 - `layers[].clip_rect`: optional normalized local rectangle `[left, top, right, bottom]` that clips pixels within the layer bounds.
 - `keyframes[].uv_rect`: animates a sprite crop. Use `"interpolation": "step"` for discrete atlas frames.
 - `keyframes`: frame-numbered transform/opacity/sprite keys. Interpolation is `linear`, `smooth`, or `step`.
+- `post_process`: optional ordered full-frame effect list: `exposure` (`stops`), `contrast` (`amount`), `saturation` (`amount`), `gaussian_blur` (`radius` pixels), and `bloom` (`threshold`, `radius`, `intensity`). Numeric bounds are checked during scene validation.
 
 The v0.5 engine retains the v0.3 PNG asset importer, which normalizes supported palette, RGB, RGBA and grayscale forms to RGBA8. It does not yet import JPEG, TIFF, EXR, video, SVG or vector paths. Images are treated as sRGB (embedded ICC/gAMA profile interpretation is not implemented); they are sampled in linear light by the CPU renderer and sampled from sRGB textures by the GPU renderer. Texture GPU resources are cached for the lifetime of a render job; a production LRU/VRAM budget is still needed.
 
-See [`docs/RELEASE_NOTES_v0.5.md`](docs/RELEASE_NOTES_v0.5.md) for this increment's change notes. See [`examples/first_scene.json`](examples/first_scene.json) for a legacy-compatible baseline,
+See [`docs/RELEASE_NOTES_v0.6.md`](docs/RELEASE_NOTES_v0.6.md) for this increment's change notes and [`docs/RELEASE_NOTES_v0.5.md`](docs/RELEASE_NOTES_v0.5.md) for the compositing baseline. See [`examples/first_scene.json`](examples/first_scene.json) for a legacy-compatible baseline,
 [`examples/demo_neon_harbor.json`](examples/demo_neon_harbor.json) for dense vector primitives,
 [`examples/demo_texture_parallax.json`](examples/demo_texture_parallax.json) for texture plates and sprite-sheet animation,
-and [`examples/demo_camera_rig.json`](examples/demo_camera_rig.json) for parent groups and animated camera movement, plus [`examples/demo_compositing_harbor.json`](examples/demo_compositing_harbor.json) for blend modes, masks and clipping.
+and [`examples/demo_camera_rig.json`](examples/demo_camera_rig.json) for parent groups and animated camera movement, plus [`examples/demo_compositing_harbor.json`](examples/demo_compositing_harbor.json) for blend modes, masks and clipping, and [`examples/demo_vfx_harbor.json`](examples/demo_vfx_harbor.json) for ordered frame effects.
 
 ### Demo preview
 
@@ -113,8 +117,9 @@ A reference preview is included in [`demo/`](demo/):
 - `camera_rig_harbor_preview.gif` — parented harbor scene with a moving/rolling camera.
 - `camera_rig_harbor_still.png` and `camera_rig_harbor_storyboard.png` — representative v0.4 frames.
 - `compositing_harbor_preview.gif`, `compositing_harbor_still.png`, and `compositing_harbor_storyboard.png` — independent v0.5 compositor reference output.
+- `vfx_harbor_preview.gif`, `vfx_harbor_still.png`, and `vfx_harbor_storyboard.png` — independent v0.6 exposure/contrast/saturation/blur/bloom reference output.
 
-The v0.3 preview uses `tools/render_reference_preview.py`; the v0.4 preview uses `tools/render_reference_v04.py`; the v0.5 preview uses `tools/render_reference_v05.py`. These are independent Pillow reference renderers. They are **not output from the Rust executable** and do not prove GPU/CPU parity. After building the engine, render the same scene using the command above and compare the output against the reference.
+The v0.3 preview uses `tools/render_reference_preview.py`; the v0.4 preview uses `tools/render_reference_v04.py`; the v0.5 preview uses `tools/render_reference_v05.py`; the v0.6 preview uses `tools/render_reference_v06.py`. These are independent Pillow reference renderers. They are **not output from the Rust executable** and do not prove GPU/CPU parity. After building the engine, render the same scene using the command above and compare the output against the reference.
 
 Regenerate the preview with:
 
@@ -123,6 +128,7 @@ python -m pip install Pillow numpy
 python tools/render_reference_preview.py --scene examples/demo_texture_parallax.json --output demo
 python tools/render_reference_v04.py --scene examples/demo_camera_rig.json --output demo
 python tools/render_reference_v05.py --scene examples/demo_compositing_harbor.json --output demo
+python tools/render_reference_v06.py --scene examples/demo_vfx_harbor.json --output demo
 ```
 
 ## Important single-binary reality
@@ -139,7 +145,7 @@ the roadmap.
 
 ## Current limitations
 
-Not production-ready for client finals. Current support includes vector primitives, PNG textures, sprite-sheet UV crops/keyframes, parent-child 2.5D transforms, non-rendering group nodes, animated camera position/roll/focal length, Z sorting, inherited opacity/visibility, four blend modes, external PNG channel masks, local clipping rectangles, PNG8 output, and basic logs/manifests. It does not yet support image/video sequence decoding, JPEG/TIFF/EXR, nested composition assets, constraints, audio, arbitrary layer-to-layer track mattes, compositing node graphs, Gaussian blur, bloom, motion blur, depth of field, ACES/OCIO, distributed rendering, or MP4/ProRes delivery.
+Not production-ready for client finals. Current support includes vector primitives, PNG textures, sprite-sheet UV crops/keyframes, parent-child 2.5D transforms, non-rendering group nodes, animated camera position/roll/focal length, Z sorting, inherited opacity/visibility, four blend modes, external PNG channel masks, local clipping rectangles, ordered exposure/contrast/saturation/Gaussian blur/bloom post effects, PNG8 output, and basic logs/manifests. It does not yet support image/video sequence decoding, JPEG/TIFF/EXR, nested composition assets, constraints, audio, arbitrary layer-to-layer track mattes, graph-level intermediate render-target nodes, GPU-native post-effect passes, motion blur, depth of field, ACES/OCIO, distributed rendering, or MP4/ProRes delivery.
 GPU textures are currently drawn as per-layer draw calls; texture batching, mipmap generation,
 streaming, memory budgeting and eviction are future optimization work.
 
