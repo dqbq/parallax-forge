@@ -1,0 +1,442 @@
+mod render;
+mod scene;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand, ValueEnum};
+use render::{CpuRenderer, GpuRenderer, RenderLayer};
+use scene::Scene;
+use serde::Serialize;
+use std::{
+    fs::{self, File},
+    io::BufWriter,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+use tracing::{info, warn};
+use tracing_subscriber::EnvFilter;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "parallax-forge",
+    version,
+    about = "Headless, agent-first 2.5D animation renderer",
+    long_about = "A deterministic command-line renderer. No window system, editor, or GUI is required."
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Parse and validate a scene without rendering.
+    Validate {
+        #[arg(long)]
+        scene: PathBuf,
+        /// Print a machine-readable JSON result.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Enumerate graphics adapters visible to wgpu.
+    Capabilities {
+        /// Print a machine-readable JSON result.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a render plan without rendering or creating output files.
+    Plan {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long, value_enum, default_value_t = BackendArg::Auto)]
+        backend: BackendArg,
+        #[arg(long)]
+        start: Option<u64>,
+        #[arg(long)]
+        end: Option<u64>,
+        /// Print a machine-readable JSON result.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Render a frame range to a numbered PNG image sequence.
+    Render {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long, alias = "output-dir")]
+        output: PathBuf,
+        /// auto prefers a hardware adapter and falls back to the CPU renderer.
+        #[arg(long, value_enum, default_value_t = BackendArg::Auto)]
+        backend: BackendArg,
+        #[arg(long)]
+        start: Option<u64>,
+        #[arg(long)]
+        end: Option<u64>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum BackendArg {
+    Auto,
+    Gpu,
+    Cpu,
+}
+
+#[derive(Debug, Serialize)]
+struct AdapterReport {
+    name: String,
+    backend: String,
+    device_type: String,
+    hardware_gpu: bool,
+    vendor_id: u32,
+    device_id: u32,
+}
+
+#[derive(Debug, Serialize)]
+struct RenderManifest {
+    engine: &'static str,
+    engine_version: &'static str,
+    project_name: String,
+    scene_file: String,
+    width: u32,
+    height: u32,
+    fps_numerator: u32,
+    fps_denominator: u32,
+    start_frame: u64,
+    end_frame: u64,
+    rendered_frames: u64,
+    requested_backend: String,
+    actual_backend: String,
+    adapter: Option<String>,
+    cpu_fallback_frames: u64,
+    elapsed_ms: u128,
+    output_format: &'static str,
+}
+
+fn main() {
+    init_logging();
+    if let Err(error) = run() {
+        eprintln!("parallax-forge: {error:#}");
+        std::process::exit(1);
+    }
+}
+
+fn init_logging() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .try_init();
+}
+
+fn run() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.command {
+        Commands::Validate { scene, json } => validate_command(&scene, json),
+        Commands::Capabilities { json } => capabilities_command(json),
+        Commands::Plan { scene, backend, start, end, json } => {
+            plan_command(&scene, backend, start, end, json)
+        }
+        Commands::Render { scene, output, backend, start, end } => {
+            render_command(&scene, &output, backend, start, end)
+        }
+    }
+}
+
+fn load_scene(path: &Path) -> Result<Scene> {
+    let bytes = fs::read(path).with_context(|| format!("could not read scene: {}", path.display()))?;
+    let scene: Scene = serde_json::from_slice(&bytes)
+        .with_context(|| format!("scene JSON is invalid: {}", path.display()))?;
+    scene.validate()?;
+    Ok(scene)
+}
+
+fn validate_command(path: &Path, json: bool) -> Result<()> {
+    let scene = load_scene(path)?;
+    if json {
+        println!("{}", serde_json::json!({
+            "valid": true,
+            "schema_version": scene.schema_version,
+            "project": scene.project.name,
+            "layers": scene.layers.len(),
+            "frame_start": scene.render.frame_start,
+            "frame_end": scene.render.frame_end,
+            "width": scene.render.width,
+            "height": scene.render.height
+        }));
+    } else {
+        println!(
+            "VALID: '{}' — {} layers, {}x{}, frames {}..{}",
+            scene.project.name,
+            scene.layers.len(),
+            scene.render.width,
+            scene.render.height,
+            scene.render.frame_start,
+            scene.render.frame_end
+        );
+    }
+    Ok(())
+}
+
+fn capabilities_command(json: bool) -> Result<()> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
+    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let reports: Vec<AdapterReport> = adapters
+        .into_iter()
+        .map(|adapter| {
+            let info = adapter.get_info();
+            AdapterReport {
+                name: info.name,
+                backend: format!("{:?}", info.backend),
+                device_type: format!("{:?}", info.device_type),
+                hardware_gpu: info.device_type != wgpu::DeviceType::Cpu,
+                vendor_id: info.vendor,
+                device_id: info.device,
+            }
+        })
+        .collect();
+
+    if json {
+        println!("{}", serde_json::json!({
+            "engine": "Parallax Forge",
+            "gpu_api": "wgpu",
+            "adapters": reports,
+            "cpu_fallback": true,
+            "output": ["png-sequence"]
+        }));
+    } else {
+        println!("Parallax Forge capabilities");
+        println!("GPU API: wgpu / Vulkan, Metal, Direct3D 12, OpenGL where enabled by the build");
+        if reports.is_empty() {
+            println!("No GPU adapters found. CPU rendering is available.");
+        } else {
+            for (index, adapter) in reports.iter().enumerate() {
+                println!(
+                    "  [{}] {} | backend={} | type={} | hardware_gpu={} | vendor={:#06x} device={:#06x}",
+                    index,
+                    adapter.name,
+                    adapter.backend,
+                    adapter.device_type,
+                    adapter.hardware_gpu,
+                    adapter.vendor_id,
+                    adapter.device_id
+                );
+            }
+        }
+        println!("CPU fallback: available");
+        println!("Current output: numbered PNG sequence");
+    }
+    Ok(())
+}
+
+
+fn plan_command(
+    scene_path: &Path,
+    requested_backend: BackendArg,
+    start_override: Option<u64>,
+    end_override: Option<u64>,
+    json: bool,
+) -> Result<()> {
+    let scene = load_scene(scene_path)?;
+    let start = start_override.unwrap_or(scene.render.frame_start);
+    let end = end_override.unwrap_or(scene.render.frame_end);
+    if start > end {
+        bail!("start frame ({start}) must be <= end frame ({end})");
+    }
+    if end - start > 1_000_000 {
+        bail!("requested range exceeds the safety limit of 1,000,001 frames");
+    }
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
+    let adapter_count = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
+        .into_iter()
+        .filter(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
+        .count();
+    if matches!(requested_backend, BackendArg::Gpu) && adapter_count == 0 {
+        bail!("GPU backend was requested, but no hardware GPU adapters were discovered");
+    }
+    let backend_plan = match requested_backend {
+        BackendArg::Cpu => "cpu_forced",
+        BackendArg::Gpu => "gpu_required_adapter_detected_device_not_yet_opened",
+        BackendArg::Auto if adapter_count > 0 => "gpu_preferred_cpu_fallback_enabled",
+        BackendArg::Auto => "cpu_only_no_adapter_detected",
+    };
+    let frame_count = end - start + 1;
+    let pixels_per_frame = scene.render.width as u64 * scene.render.height as u64;
+    let rgba8_bytes_per_frame = pixels_per_frame * 4;
+    let total_uncompressed_rgba8_bytes = rgba8_bytes_per_frame.saturating_mul(frame_count);
+    let report = serde_json::json!({
+        "plan_only": true,
+        "project": scene.project.name,
+        "scene_file": scene_path.display().to_string(),
+        "backend_plan": backend_plan,
+        "discovered_gpu_adapters": adapter_count,
+        "cpu_fallback_available": true,
+        "width": scene.render.width,
+        "height": scene.render.height,
+        "fps": { "numerator": scene.render.fps.numerator, "denominator": scene.render.fps.denominator },
+        "start_frame": start,
+        "end_frame": end,
+        "frame_count": frame_count,
+        "layer_count": scene.layers.len(),
+        "pixels_per_frame": pixels_per_frame,
+        "rgba8_bytes_per_frame_uncompressed": rgba8_bytes_per_frame,
+        "sequence_bytes_uncompressed_estimate": total_uncompressed_rgba8_bytes,
+        "output_format": "png-sequence",
+        "notes": [
+            "Adapter discovery does not guarantee device creation or successful rendering.",
+            "PNG file sizes vary with scene content and compression.",
+            "This build does not yet package MP4/ProRes video."
+        ]
+    });
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!("{}", report);
+    }
+    Ok(())
+}
+
+fn render_command(
+    scene_path: &Path,
+    output_dir: &Path,
+    requested_backend: BackendArg,
+    start_override: Option<u64>,
+    end_override: Option<u64>,
+) -> Result<()> {
+    let scene = load_scene(scene_path)?;
+    let start = start_override.unwrap_or(scene.render.frame_start);
+    let end = end_override.unwrap_or(scene.render.frame_end);
+    if start > end {
+        bail!("start frame ({start}) must be <= end frame ({end})");
+    }
+    if end - start > 1_000_000 {
+        bail!("requested range exceeds the safety limit of 1,000,001 frames");
+    }
+    fs::create_dir_all(output_dir)
+        .with_context(|| format!("could not create output directory: {}", output_dir.display()))?;
+
+    let started = Instant::now();
+    let (mut gpu, mut actual_backend, adapter_name) = match requested_backend {
+        BackendArg::Cpu => (None, "cpu".to_string(), None),
+        BackendArg::Gpu => {
+            let renderer = pollster::block_on(GpuRenderer::new())
+                .context("GPU backend requested, but a usable GPU could not be initialized")?;
+            let name = renderer.adapter_name().to_string();
+            (Some(renderer), "gpu".to_string(), Some(name))
+        }
+        BackendArg::Auto => match pollster::block_on(GpuRenderer::new()) {
+            Ok(renderer) => {
+                let name = renderer.adapter_name().to_string();
+                info!(adapter = %name, "GPU renderer initialized");
+                (Some(renderer), "gpu".to_string(), Some(name))
+            }
+            Err(error) => {
+                warn!(error = %error, "GPU initialization failed; using CPU renderer");
+                (None, "cpu".to_string(), None)
+            }
+        },
+    };
+
+    let cpu = CpuRenderer;
+    let mut cpu_fallback_frames = 0_u64;
+    let total_frames = end - start + 1;
+    let mut completed = 0_u64;
+
+    for frame_number in start..=end {
+        let evaluated = scene.evaluate(frame_number)?;
+        let background = scene.render.background;
+        let gpu_result = if let Some(renderer) = gpu.as_mut() {
+            Some(renderer.render(
+                scene.render.width,
+                scene.render.height,
+                background,
+                &evaluated,
+            ))
+        } else {
+            None
+        };
+        let rgba = match gpu_result {
+            Some(Ok(pixels)) => pixels,
+            Some(Err(error)) if matches!(requested_backend, BackendArg::Auto) => {
+                warn!(frame = frame_number, error = %error, "GPU frame failed; switching this and remaining frames to CPU");
+                gpu = None;
+                actual_backend = "gpu_with_cpu_fallback".to_string();
+                cpu_fallback_frames += 1;
+                cpu.render(scene.render.width, scene.render.height, background, &evaluated)
+            }
+            Some(Err(error)) => return Err(error).context(format!("GPU failed on frame {frame_number}")),
+            None => {
+                if matches!(requested_backend, BackendArg::Auto) {
+                    cpu_fallback_frames += 1;
+                }
+                cpu.render(scene.render.width, scene.render.height, background, &evaluated)
+            }
+        };
+
+        let frame_path = output_dir.join(format!("frame_{frame_number:06}.png"));
+        write_png_atomic(&frame_path, scene.render.width, scene.render.height, &rgba)?;
+        completed += 1;
+        if completed == 1 || completed == total_frames || completed % 25 == 0 {
+            info!(
+                frame = frame_number,
+                completed,
+                total = total_frames,
+                backend = %actual_backend,
+                "frame rendered"
+            );
+        }
+    }
+
+    let manifest = RenderManifest {
+        engine: "Parallax Forge",
+        engine_version: env!("CARGO_PKG_VERSION"),
+        project_name: scene.project.name.clone(),
+        scene_file: scene_path.display().to_string(),
+        width: scene.render.width,
+        height: scene.render.height,
+        fps_numerator: scene.render.fps.numerator,
+        fps_denominator: scene.render.fps.denominator,
+        start_frame: start,
+        end_frame: end,
+        rendered_frames: completed,
+        requested_backend: format!("{requested_backend:?}").to_lowercase(),
+        actual_backend,
+        adapter: adapter_name,
+        cpu_fallback_frames,
+        elapsed_ms: started.elapsed().as_millis(),
+        output_format: "png-sequence",
+    };
+    write_json_atomic(&output_dir.join("render_manifest.json"), &manifest)?;
+    println!("{}", serde_json::to_string_pretty(&manifest)?);
+    Ok(())
+}
+
+fn write_png_atomic(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<()> {
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected {
+        bail!("renderer returned {} bytes; expected {expected}", rgba.len());
+    }
+    let temp_path = path.with_extension("png.partial");
+    {
+        let file = File::create(&temp_path)
+            .with_context(|| format!("could not create output: {}", temp_path.display()))?;
+        let mut encoder = png::Encoder::new(BufWriter::new(file), width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().context("PNG header write failed")?;
+        writer.write_image_data(rgba).context("PNG pixel write failed")?;
+    }
+    fs::rename(&temp_path, path).with_context(|| {
+        format!("could not atomically commit frame {}", path.display())
+    })?;
+    Ok(())
+}
+
+fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    let temp_path = path.with_extension("json.partial");
+    {
+        let file = File::create(&temp_path)?;
+        serde_json::to_writer_pretty(BufWriter::new(file), value)?;
+    }
+    fs::rename(&temp_path, path)
+        .with_context(|| format!("could not commit manifest {}", path.display()))?;
+    Ok(())
+}

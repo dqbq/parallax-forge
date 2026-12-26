@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: fmt + clippy (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+
+  build-test-smoke:
+    name: build + test + smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: cargo test --release
+      - name: CLI smoke (validate, plan, capabilities, CPU render)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=target/release/parallax-forge
+          if [ "$RUNNER_OS" = "Windows" ]; then BIN="$BIN.exe"; fi
+          "$BIN" validate --scene examples/first_scene.json --json
+          "$BIN" plan --scene examples/first_scene.json --backend cpu --json
+          "$BIN" capabilities --json
+          "$BIN" render --scene examples/first_scene.json --output out/smoke --backend cpu --start 0 --end 1
+          test -f out/smoke/frame_000000.png
+          test -f out/smoke/frame_000001.png
+          test -f out/smoke/render_manifest.json
+          cat out/smoke/render_manifest.json

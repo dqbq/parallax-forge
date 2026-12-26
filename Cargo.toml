@@ -1,0 +1,23 @@
+[package]
+name = "parallax-forge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Headless, agent-first 2.5D animation and rendering engine"
+
+[[bin]]
+name = "parallax-forge"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+bytemuck = { version = "1.25", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
+png = "0.18.1"
+pollster = "0.4"
+rayon = "1.12"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+wgpu = "31.0.1"
