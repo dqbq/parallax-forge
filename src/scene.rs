@@ -336,15 +336,26 @@ impl Scene {
                     layer.id
                 );
             }
-            if layer.mask.as_ref().is_some_and(|mask| mask.texture.trim().is_empty()) {
-                bail!("layer '{}'.mask.texture must be a non-empty relative PNG path", layer.id);
+            if layer
+                .mask
+                .as_ref()
+                .is_some_and(|mask| mask.texture.trim().is_empty())
+            {
+                bail!(
+                    "layer '{}'.mask.texture must be a non-empty relative PNG path",
+                    layer.id
+                );
             }
             if let Some(clip) = layer.clip_rect {
                 ensure_finite(&clip, &format!("layer '{}'.clip_rect", layer.id))?;
                 if clip.iter().any(|value| !(0.0..=1.0).contains(value))
-                    || clip[0] >= clip[2] || clip[1] >= clip[3]
+                    || clip[0] >= clip[2]
+                    || clip[1] >= clip[3]
                 {
-                    bail!("layer '{}'.clip_rect must be an increasing normalized rectangle inside 0..=1", layer.id);
+                    bail!(
+                        "layer '{}'.clip_rect must be an increasing normalized rectangle inside 0..=1",
+                        layer.id
+                    );
                 }
             }
             if layer.kind == LayerKind::Group
@@ -619,7 +630,13 @@ impl SceneEvaluator<'_> {
                 None => None,
             };
             let mask = match layer.mask.as_ref() {
-                Some(spec) => Some(assets.texture(&spec.texture).ok_or_else(|| anyhow::anyhow!("layer '{}': mask texture '{}' was not loaded", layer.id, spec.texture))?),
+                Some(spec) => Some(assets.texture(&spec.texture).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "layer '{}': mask texture '{}' was not loaded",
+                        layer.id,
+                        spec.texture
+                    )
+                })?),
                 None => None,
             };
 
@@ -663,7 +680,12 @@ impl SceneEvaluator<'_> {
                 uv_rect,
                 texture,
                 mask,
-                mask_channel: match layer.mask.as_ref().map(|spec| spec.channel).unwrap_or(MaskChannel::Alpha) {
+                mask_channel: match layer
+                    .mask
+                    .as_ref()
+                    .map(|spec| spec.channel)
+                    .unwrap_or(MaskChannel::Alpha)
+                {
                     MaskChannel::Alpha => crate::render::RenderMaskChannel::Alpha,
                     MaskChannel::Luma => crate::render::RenderMaskChannel::Luma,
                     MaskChannel::Red => crate::render::RenderMaskChannel::Red,
@@ -970,19 +992,46 @@ mod tests {
 
     #[test]
     fn transform_only_groups_reject_drawable_compositing_properties() {
-        let mut scene: Scene = serde_json::from_str(include_str!("../examples/demo_camera_rig.json")).unwrap();
-        let group = scene.layers.iter_mut().find(|layer| layer.kind == LayerKind::Group).unwrap();
+        let mut scene: Scene =
+            serde_json::from_str(include_str!("../examples/demo_camera_rig.json")).unwrap();
+        let group = scene
+            .layers
+            .iter_mut()
+            .find(|layer| layer.kind == LayerKind::Group)
+            .unwrap();
         group.clip_rect = Some([0.0, 0.0, 0.5, 1.0]);
-        assert!(scene.validate().unwrap_err().to_string().contains("transform-only"));
+        assert!(
+            scene
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("transform-only")
+        );
     }
 
     #[test]
     fn compositing_demo_validates_masks_blends_and_clip_rectangles() {
-        let scene: Scene = serde_json::from_str(include_str!("../examples/demo_compositing_harbor.json")).unwrap();
+        let scene: Scene =
+            serde_json::from_str(include_str!("../examples/demo_compositing_harbor.json")).unwrap();
         scene.validate().unwrap();
-        assert!(scene.layers.iter().any(|layer| layer.blend_mode == BlendMode::Add));
-        assert!(scene.layers.iter().any(|layer| layer.blend_mode == BlendMode::Multiply));
-        assert!(scene.layers.iter().any(|layer| layer.blend_mode == BlendMode::Screen));
+        assert!(
+            scene
+                .layers
+                .iter()
+                .any(|layer| layer.blend_mode == BlendMode::Add)
+        );
+        assert!(
+            scene
+                .layers
+                .iter()
+                .any(|layer| layer.blend_mode == BlendMode::Multiply)
+        );
+        assert!(
+            scene
+                .layers
+                .iter()
+                .any(|layer| layer.blend_mode == BlendMode::Screen)
+        );
         assert!(scene.layers.iter().any(|layer| layer.mask.is_some()));
         assert!(scene.layers.iter().any(|layer| layer.clip_rect.is_some()));
         let scene_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -990,7 +1039,11 @@ mod tests {
         let assets = AssetStore::load_for_scene(&scene_path, &scene).unwrap();
         assert_eq!(assets.texture_count(), 6);
         let evaluated = scene.compile().unwrap().evaluate(48, &assets).unwrap();
-        assert!(evaluated.iter().any(|layer| layer.blend_mode == crate::render::RenderBlendMode::Screen));
+        assert!(
+            evaluated
+                .iter()
+                .any(|layer| layer.blend_mode == crate::render::RenderBlendMode::Screen)
+        );
         assert!(evaluated.iter().any(|layer| layer.mask.is_some()));
     }
 

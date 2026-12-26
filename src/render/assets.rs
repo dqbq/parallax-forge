@@ -108,26 +108,55 @@ impl AssetStore {
 
                 let relative = Path::new(reference);
                 if relative.is_absolute()
-                    || relative.components().any(|part| matches!(part, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+                    || relative.components().any(|part| {
+                        matches!(
+                            part,
+                            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                        )
+                    })
                 {
-                    bail!("layer '{}': image path '{}' must be relative and may not escape the scene directory", layer.id, reference);
+                    bail!(
+                        "layer '{}': image path '{}' must be relative and may not escape the scene directory",
+                        layer.id,
+                        reference
+                    );
                 }
-                if relative.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("png")) != Some(true) {
-                    bail!("layer '{}': '{}' is not a supported PNG image; this build supports PNG assets", layer.id, reference);
+                if relative
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .map(|value| value.eq_ignore_ascii_case("png"))
+                    != Some(true)
+                {
+                    bail!(
+                        "layer '{}': '{}' is not a supported PNG image; this build supports PNG assets",
+                        layer.id,
+                        reference
+                    );
                 }
 
                 let resolved = scene_dir.join(relative).canonicalize().with_context(|| {
-                    format!("layer '{}': image asset '{}' does not exist or cannot be read", layer.id, reference)
+                    format!(
+                        "layer '{}': image asset '{}' does not exist or cannot be read",
+                        layer.id, reference
+                    )
                 })?;
                 if !resolved.starts_with(&scene_dir) {
-                    bail!("layer '{}': image path '{}' resolves outside the scene directory", layer.id, reference);
+                    bail!(
+                        "layer '{}': image path '{}' resolves outside the scene directory",
+                        layer.id,
+                        reference
+                    );
                 }
                 let key = resolved.to_string_lossy().into_owned();
-                let asset = if let Some(existing) = store.textures.values().find(|asset| asset.key == key) {
+                let asset = if let Some(existing) =
+                    store.textures.values().find(|asset| asset.key == key)
+                {
                     Arc::clone(existing)
                 } else {
                     let decoded = Arc::new(decode_png(&resolved, key.clone())?);
-                    store.decoded_bytes = store.decoded_bytes.saturating_add(decoded.rgba.len() as u64);
+                    store.decoded_bytes = store
+                        .decoded_bytes
+                        .saturating_add(decoded.rgba.len() as u64);
                     if store.decoded_bytes > 1_073_741_824 {
                         bail!("scene image assets exceed the 1 GiB decoded-memory safety limit");
                     }

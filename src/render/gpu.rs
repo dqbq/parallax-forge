@@ -122,7 +122,8 @@ impl GpuRenderer {
             RenderBlendMode::Multiply,
             RenderBlendMode::Screen,
         ] {
-            let pipeline = create_pipeline(&device, &shader, &pipeline_layout, &vertex_layout, mode);
+            let pipeline =
+                create_pipeline(&device, &shader, &pipeline_layout, &vertex_layout, mode);
             pipelines.insert(mode, pipeline);
         }
 
@@ -180,7 +181,9 @@ impl GpuRenderer {
         let mut bind_group_keys = Vec::with_capacity(layers.len());
         for layer in layers {
             for asset in [&layer.texture, &layer.mask].into_iter().flatten() {
-                if asset.width > self.max_texture_dimension_2d || asset.height > self.max_texture_dimension_2d {
+                if asset.width > self.max_texture_dimension_2d
+                    || asset.height > self.max_texture_dimension_2d
+                {
                     bail!(
                         "texture '{}' is {}x{}, exceeding this GPU device's {}-pixel 2D texture limit",
                         asset.key,
@@ -202,18 +205,28 @@ impl GpuRenderer {
                 }
             }
 
-            let texture_key = layer.texture.as_ref()
+            let texture_key = layer
+                .texture
+                .as_ref()
                 .map(|asset| asset.key.clone())
                 .unwrap_or_else(|| WHITE_TEXTURE_KEY.to_string());
-            let mask_key = layer.mask.as_ref()
+            let mask_key = layer
+                .mask
+                .as_ref()
                 .map(|asset| asset.key.clone())
                 .unwrap_or_else(|| WHITE_TEXTURE_KEY.to_string());
             let pair = (texture_key, mask_key);
             if !self.bind_groups.contains_key(&pair) {
-                let scene_view = &self.textures.get(&pair.0)
-                    .ok_or_else(|| anyhow!("GPU texture cache is missing '{}'", pair.0))?.view;
-                let mask_view = &self.textures.get(&pair.1)
-                    .ok_or_else(|| anyhow!("GPU mask cache is missing '{}'", pair.1))?.view;
+                let scene_view = &self
+                    .textures
+                    .get(&pair.0)
+                    .ok_or_else(|| anyhow!("GPU texture cache is missing '{}'", pair.0))?
+                    .view;
+                let mask_view = &self
+                    .textures
+                    .get(&pair.1)
+                    .ok_or_else(|| anyhow!("GPU mask cache is missing '{}'", pair.1))?
+                    .view;
                 let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("parallax-forge-texture-and-mask-bind-group"),
                     layout: &self.texture_layout,
@@ -316,10 +329,15 @@ impl GpuRenderer {
             if !vertices.is_empty() {
                 pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 for (index, layer) in layers.iter().enumerate() {
-                    let pipeline = self.pipelines.get(&layer.blend_mode)
-                        .ok_or_else(|| anyhow!("GPU blend pipeline is missing for {:?}", layer.blend_mode))?;
-                    let bind_group = self.bind_groups.get(&bind_group_keys[index])
-                        .ok_or_else(|| anyhow!("GPU bind group cache is missing a texture/mask pair"))?;
+                    let pipeline = self.pipelines.get(&layer.blend_mode).ok_or_else(|| {
+                        anyhow!("GPU blend pipeline is missing for {:?}", layer.blend_mode)
+                    })?;
+                    let bind_group =
+                        self.bind_groups
+                            .get(&bind_group_keys[index])
+                            .ok_or_else(|| {
+                                anyhow!("GPU bind group cache is missing a texture/mask pair")
+                            })?;
                     pass.set_pipeline(pipeline);
                     pass.set_bind_group(0, bind_group, &[]);
                     let first_vertex = index as u32 * 6;
@@ -442,7 +460,10 @@ fn create_pipeline(
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                blend: Some(wgpu::BlendState { color: color_blend, alpha: alpha_blend }),
+                blend: Some(wgpu::BlendState {
+                    color: color_blend,
+                    alpha: alpha_blend,
+                }),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
@@ -459,12 +480,6 @@ fn upload_texture(
     height: u32,
     rgba: &[u8],
 ) -> GpuTexture {
-    let TextureUpload {
-        label,
-        width,
-        height,
-        rgba,
-    } = upload;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -500,7 +515,10 @@ fn upload_texture(
         },
     );
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    GpuTexture { _texture: texture, view }
+    GpuTexture {
+        _texture: texture,
+        view,
+    }
 }
 
 fn append_quad(vertices: &mut Vec<Vertex>, layer: &RenderLayer, width: u32, height: u32) {

@@ -206,17 +206,28 @@ fn compositing_counts(scene_data: &Scene) -> serde_json::Value {
     }
     let mut masked_layers = 0_u64;
     let mut clipped_layers = 0_u64;
-    for layer in scene_data.layers.iter().filter(|layer| layer.kind == LayerKind::Layer) {
+    for layer in scene_data
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == LayerKind::Layer)
+    {
         let mode = match layer.blend_mode {
             scene::BlendMode::Normal => "normal",
             scene::BlendMode::Add => "add",
             scene::BlendMode::Multiply => "multiply",
             scene::BlendMode::Screen => "screen",
         };
-        let current = blend_modes.get(mode).and_then(|value| value.as_u64()).unwrap_or(0);
+        let current = blend_modes
+            .get(mode)
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0);
         blend_modes.insert(mode.to_string(), serde_json::json!(current + 1));
-        if layer.mask.is_some() { masked_layers += 1; }
-        if layer.clip_rect.is_some() { clipped_layers += 1; }
+        if layer.mask.is_some() {
+            masked_layers += 1;
+        }
+        if layer.clip_rect.is_some() {
+            clipped_layers += 1;
+        }
     }
     serde_json::json!({
         "blend_modes": blend_modes,
@@ -433,7 +444,9 @@ fn capabilities_command(json: bool) -> Result<()> {
         println!("Camera animation: position, rotation, focal length");
         println!("Shape primitives: rectangle, ellipse, rounded_rectangle");
         println!("Image assets: PNG textures, bilinear filtering, sprite-sheet UV crops");
-        println!("Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping");
+        println!(
+            "Compositing: normal, add, multiply, screen; alpha/luma/red masks; local clipping"
+        );
         println!("Current output: numbered PNG sequence");
     }
     Ok(())
@@ -639,8 +652,16 @@ fn render_command(
         output_format: "png-sequence",
         texture_assets: assets.texture_count(),
         texture_bytes_decoded: assets.decoded_bytes(),
-        masked_layers: scene.layers.iter().filter(|layer| layer.mask.is_some()).count(),
-        clipped_layers: scene.layers.iter().filter(|layer| layer.clip_rect.is_some()).count(),
+        masked_layers: scene
+            .layers
+            .iter()
+            .filter(|layer| layer.mask.is_some())
+            .count(),
+        clipped_layers: scene
+            .layers
+            .iter()
+            .filter(|layer| layer.clip_rect.is_some())
+            .count(),
         blend_modes: compositing_counts(&scene)["blend_modes"].clone(),
     };
     write_json_atomic(&output_dir.join("render_manifest.json"), &manifest)?;

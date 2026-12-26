@@ -96,24 +96,38 @@ impl CpuRenderer {
                             let local_u = unit_x * 0.5 + 0.5;
                             let local_v = unit_y * 0.5 + 0.5;
                             if layer.clip_rect.is_some_and(|clip| {
-                                local_u < clip[0] || local_v < clip[1] || local_u > clip[2] || local_v > clip[3]
+                                local_u < clip[0]
+                                    || local_v < clip[1]
+                                    || local_u > clip[2]
+                                    || local_v > clip[3]
                             }) {
                                 continue;
                             }
 
-                            let safe_uv_rect = layer.texture.as_ref()
+                            let safe_uv_rect = layer
+                                .texture
+                                .as_ref()
                                 .map(|texture| texture.texel_safe_uv_rect(layer.uv_rect))
                                 .unwrap_or([0.5, 0.5, 0.5, 0.5]);
                             let uv = [
                                 safe_uv_rect[0] + local_u * (safe_uv_rect[2] - safe_uv_rect[0]),
                                 safe_uv_rect[1] + local_v * (safe_uv_rect[3] - safe_uv_rect[1]),
                             ];
-                            let texel = layer.texture.as_ref()
+                            let texel = layer
+                                .texture
+                                .as_ref()
                                 .map(|texture| texture.sample_linear(uv[0], uv[1]))
                                 .unwrap_or([1.0, 1.0, 1.0, 1.0]);
-                            let mut mask_value = layer.mask.as_ref().map(|mask| {
-                                sample_mask_channel(mask.sample_linear(local_u, local_v), layer.mask_channel)
-                            }).unwrap_or(1.0);
+                            let mut mask_value = layer
+                                .mask
+                                .as_ref()
+                                .map(|mask| {
+                                    sample_mask_channel(
+                                        mask.sample_linear(local_u, local_v),
+                                        layer.mask_channel,
+                                    )
+                                })
+                                .unwrap_or(1.0);
                             if layer.mask_invert {
                                 mask_value = 1.0 - mask_value;
                             }
@@ -155,9 +169,12 @@ fn composite_pixel(dst: &mut [f32; 4], source: [f32; 3], alpha: f32, mode: Rende
         dst[channel] = match mode {
             RenderBlendMode::Normal => premultiplied + dst[channel] * inverse_alpha,
             RenderBlendMode::Add => premultiplied + dst[channel],
-            RenderBlendMode::Multiply => premultiplied * dst[channel] + dst[channel] * inverse_alpha,
+            RenderBlendMode::Multiply => {
+                premultiplied * dst[channel] + dst[channel] * inverse_alpha
+            }
             RenderBlendMode::Screen => premultiplied * (1.0 - dst[channel]) + dst[channel],
-        }.clamp(0.0, 1.0);
+        }
+        .clamp(0.0, 1.0);
     }
     // Alpha remains source-over for every blend mode.
     dst[3] = (alpha + dst[3] * inverse_alpha).clamp(0.0, 1.0);
@@ -283,17 +300,32 @@ mod tests {
         assert!((add[1] - 0.65).abs() < 0.0001);
 
         let mut multiply_partial = [0.2, 0.4, 0.6, 1.0];
-        composite_pixel(&mut multiply_partial, [0.8, 0.5, 0.25], 0.5, RenderBlendMode::Multiply);
+        composite_pixel(
+            &mut multiply_partial,
+            [0.8, 0.5, 0.25],
+            0.5,
+            RenderBlendMode::Multiply,
+        );
         assert!((multiply_partial[0] - 0.18).abs() < 0.0001);
         assert!((multiply_partial[1] - 0.30).abs() < 0.0001);
 
         let mut screen_partial = [0.2, 0.4, 0.6, 1.0];
-        composite_pixel(&mut screen_partial, [0.8, 0.5, 0.25], 0.5, RenderBlendMode::Screen);
+        composite_pixel(
+            &mut screen_partial,
+            [0.8, 0.5, 0.25],
+            0.5,
+            RenderBlendMode::Screen,
+        );
         assert!((screen_partial[0] - 0.52).abs() < 0.0001);
         assert!((screen_partial[1] - 0.55).abs() < 0.0001);
 
         let mut multiply = [0.2, 0.4, 0.6, 1.0];
-        composite_pixel(&mut multiply, [0.8, 0.5, 0.25], 1.0, RenderBlendMode::Multiply);
+        composite_pixel(
+            &mut multiply,
+            [0.8, 0.5, 0.25],
+            1.0,
+            RenderBlendMode::Multiply,
+        );
         assert!((multiply[0] - 0.16).abs() < 0.0001);
         assert!((multiply[1] - 0.2).abs() < 0.0001);
 
@@ -362,7 +394,9 @@ mod tests {
         assert!((sample_mask_channel(sample, RenderMaskChannel::Alpha) - 0.125).abs() < 0.0001);
         assert!((sample_mask_channel(sample, RenderMaskChannel::Red) - 0.25).abs() < 0.0001);
         let expected_luma = 0.25 * 0.2126 + 0.5 * 0.7152 + 0.75 * 0.0722;
-        assert!((sample_mask_channel(sample, RenderMaskChannel::Luma) - expected_luma).abs() < 0.0001);
+        assert!(
+            (sample_mask_channel(sample, RenderMaskChannel::Luma) - expected_luma).abs() < 0.0001
+        );
     }
 
     #[test]
@@ -394,5 +428,4 @@ mod tests {
         // 1 - 64/255 coverage in linear light, converted to display sRGB.
         assert!(pixels[0] > 220 && pixels[0] < 240);
     }
-
 }
